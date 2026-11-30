@@ -9,10 +9,12 @@ from typing import Optional, Union
 import numpy as np
 import xarray as xr
 
-from ..calibrate.ek80_complex import get_filter_coeff
 from ..core import SONAR_MODELS
 from ..echodata import EchoData
 from ..echodata.simrad import retrieve_correct_beam_group
+from ..instruments.simrad.angles import get_angle_complex_samples, get_angle_power_samples
+from ..instruments.simrad.transmit_signal import get_filter_coeff
+from ..instruments.simrad.validation import normalize_waveform_mode
 from ..utils.align import align_to_ping_time
 from ..utils.io import get_file_format, open_source
 from ..utils.prov import add_processing_level
@@ -22,7 +24,6 @@ from .ek_depth_utils import (
     ek_use_platform_vertical_offsets,
 )
 from .loc_utils import check_and_drop_loc_time_dim_duplicates, check_loc_vars_validity, sel_nmea
-from .split_beam_angle import get_angle_complex_samples, get_angle_power_samples
 
 POSITION_VARIABLES = ["latitude", "longitude"]
 
@@ -397,12 +398,12 @@ def add_splitbeam_angle(
     echodata: EchoData or str or pathlib.Path
         An ``EchoData`` object or path to a file containing the ``EchoData``
         object holding the raw data
-    waveform_mode : {"CW", "BB"}
+    waveform_mode : {"CW", "FM"}
         Type of transmit waveform
 
         - ``"CW"`` for narrowband transmission,
           returned echoes recorded either as complex or power/angle samples
-        - ``"BB"`` for broadband transmission,
+        - ``"FM"`` for broadband transmission (legacy ``"BB"`` is deprecated),
           returned echoes recorded as complex samples
 
     encode_mode : {"complex", "power"}
@@ -413,7 +414,7 @@ def add_splitbeam_angle(
           the echosounder is configured for narrowband transmission
     pulse_compression: bool, False
         Whether pulse compression should be used (only valid for
-        ``waveform_mode="BB"`` and ``encode_mode="complex"``)
+        ``waveform_mode="FM"`` and ``encode_mode="complex"``)
     storage_options: dict, default={}
         Any additional parameters for the storage backend, corresponding to the
         path provided for ``source_Sv``
@@ -490,6 +491,7 @@ def add_splitbeam_angle(
 
     # check that the appropriate waveform and encode mode have been given
     # and obtain the echodata group path corresponding to encode_mode
+    waveform_mode = normalize_waveform_mode(waveform_mode, stacklevel=3)
     ed_beam_group = retrieve_correct_beam_group(echodata, waveform_mode, encode_mode)
 
     # check that source_Sv at least has a channel dimension
@@ -530,9 +532,9 @@ def add_splitbeam_angle(
         if encode_mode == "power":  # power data
             theta, phi = get_angle_power_samples(ds_beam, angle_params)
         else:  # complex data
-            # operation is identical with BB complex data
+            # operation is identical with FM complex data
             theta, phi = get_angle_complex_samples(ds_beam, angle_params)
-    # BB mode data
+    # FM mode data
     else:
         if pulse_compression:  # with pulse compression
             # put receiver fs into the same dict for simplicity

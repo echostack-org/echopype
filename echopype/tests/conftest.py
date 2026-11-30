@@ -57,6 +57,10 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
         "resample_to_geometry_example_data.zip",
         "ts_spectrum_example_data.zip",
         "bi500_test_data.zip",
+        "ek80_cw_single_targets.zip",
+        "ts_spectrum_test_data.zip",
+        "sv_spectrum_test_data.zip",
+        "ek80_fm_single_targets.zip",
     ]
 
     # v0.11.1a2 checksums (GitHub release assets)
@@ -86,7 +90,11 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
         "legacy_datatree.zip": "sha256:820cd252047dbf35fa5fb04a9aafee7f7659e0fe4f7d421d69901c57deb6c9d5",  # noqa: E501
         "resample_to_geometry_example_data.zip": "sha256:1a45e3ac31ef16d742b16155dc4b7f62511abd8d25547f55fcd9146446f60d07",
         "ts_spectrum_example_data.zip": "sha256:dae603937d05d0d0a5dd41c90b9eafa3c540c95e0f6b298ceeddc7f23d163f4b",
+        "ek80_cw_single_targets.zip": "sha256:ace7ec3f7203c5623afdde2c9f3d20a1d056171e9a049b634a1def6c8fd46a05",  # noqa: E501
         "bi500_test_data.zip": "sha256:da0ec294cf1ea2906a8e4e435d648583a88d7d75a6f9d0b016595d644d54fb61",
+        "ts_spectrum_test_data.zip": "sha256:8f9da569f53e83afff4ce34fcb6136f0fad9b43dd53c768657a92f43d6fbb5f4",  # noqa: E501
+        "sv_spectrum_test_data.zip": "sha256:675ac9e04f91fbcf3a2fd79595a879a4722233486b62cd3f863e79d198c25585",  # noqa: E501
+        "ek80_fm_single_targets.zip": "sha256:fac9b809ff20a6ee295a02581621ba4ce92e6cf8ad52adbfa2f327a5622b7ac4",  # noqa: E501
     }
 
     EP = pooch.create(
@@ -120,7 +128,9 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
                     time.sleep(1)
 
         with ZipFile(z, "r") as f:
-            f.extractall(out)
+            for member in f.infolist():
+                member.filename = member.filename.replace("\\", "/")
+                f.extract(member, out)
 
             # flatten single nested dir if needed
             try:
@@ -206,6 +216,9 @@ def test_path():
         "RESAMPLE_GEOMETRY": TEST_DATA_FOLDER / "resample_to_geometry_example_data",
         "TS_SPECTRUM_EXAMPLE": TEST_DATA_FOLDER / "ts_spectrum_example_data",
         "BI500": TEST_DATA_FOLDER / "bi500_test_data",
+        "TS_SPECTRUM_TEST": TEST_DATA_FOLDER / "ts_spectrum_test_data",
+        "SV_SPECTRUM_TEST": TEST_DATA_FOLDER / "sv_spectrum_test_data",
+        "EK80_FM_SINGLE_TARGETS": TEST_DATA_FOLDER / "ek80_fm_single_targets",
     }
 
 

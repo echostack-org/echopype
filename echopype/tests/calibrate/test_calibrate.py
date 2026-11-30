@@ -3,8 +3,11 @@ import pandas as pd
 import pytest
 from scipy.io import loadmat
 import echopype as ep
-from echopype.calibrate.env_params_old import EnvParams  # noqa: F401
 from echopype.calibrate.cal_params import get_vend_cal_params_power
+from echopype.calibrate._preparation import _check_echodata_backscatter_size
+from echopype.calibrate.registry import PREPARATION_REGISTRY
+from echopype.core import SONAR_MODELS
+from echopype.instruments.asl.corrections import _calc_azfp_Sv_offset
 import xarray as xr
 from xarray.testing import assert_identical
 import dask.array as da
@@ -105,7 +108,7 @@ def test_compute_Sv_ek60_matlab(ek60_path):
 
     # Calibrate to get Sv
     ds_Sv = ep.calibrate.compute_Sv(echodata)
-    ds_TS = ep.calibrate.compute_TS(echodata)
+    ds_Sp = ep.calibrate.compute_Sp(echodata)
 
     # Load matlab outputs and test
 
@@ -123,8 +126,8 @@ def test_compute_Sv_ek60_matlab(ek60_path):
     # Check Sv
     check_output(ds_Sv['Sv'], 'Sv')
 
-    # Check TS
-    check_output(ds_TS['TS'], 'Sp')
+    # Check Sp
+    check_output(ds_Sp['Sp'], 'Sp')
 
 
 @pytest.mark.integration
@@ -141,10 +144,10 @@ def test_compute_Sv_ek60_duplicated_freq(ek60_path):
 
     # Calibrate to get Sv
     ds_Sv = ep.calibrate.compute_Sv(echodata)
-    ds_TS = ep.calibrate.compute_TS(echodata)
+    ds_Sp = ep.calibrate.compute_Sp(echodata)
 
     assert isinstance(ds_Sv, xr.Dataset)
-    assert isinstance(ds_TS, xr.Dataset)
+    assert isinstance(ds_Sp, xr.Dataset)
 
 
 @pytest.mark.integration
@@ -174,7 +177,9 @@ def test_compute_Sv_azfp(azfp_path):
     }
 
     ds_Sv = ep.calibrate.compute_Sv(echodata=echodata, env_params=env_params)
-    ds_TS = ep.calibrate.compute_TS(echodata=echodata, env_params=env_params)
+    ds_Sp = ep.calibrate.compute_Sp(echodata=echodata, env_params=env_params)
+    with pytest.raises(TypeError, match=r"compute_TS\(EchoData\) is deprecated"):
+        ep.calibrate.compute_TS(echodata=echodata, env_params=env_params)
 
     # Load matlab outputs and test
     # matlab outputs were saved using
@@ -186,7 +191,7 @@ def test_compute_Sv_azfp(azfp_path):
         # print(f"ds_base = {ds_base}")
         cal_type_in_ds_cmp = {
             'Sv': 'Sv',
-            'TS': 'TS',  # TS here is TS in matlab outputs
+            'TS': 'Sp',  # TS in the MATLAB output is gridded Sp
         }
         for fidx in range(4):  # loop through all freq
             assert np.all(
@@ -204,19 +209,19 @@ def test_compute_Sv_azfp(azfp_path):
     # Check Sv
     check_output(base_path=azfp_matlab_Sv_path, ds_cmp=ds_Sv, cal_type='Sv')
 
-    # Check TS
-    check_output(base_path=azfp_matlab_TS_path, ds_cmp=ds_TS, cal_type='TS')
+    # Check Sp against the original MATLAB TS reference
+    check_output(base_path=azfp_matlab_TS_path, ds_cmp=ds_Sp, cal_type='TS')
 
 def test_compute_Sv_offset_azfp(azfp_path):
     # Test frequency/pulse length combinations not in known Sv_offset dict
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(70000.0, 500) == 1.1
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(38000.0, 700) == 0.9
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(38000.0, 900) == 0.8
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(120000.0, 175) == 1.4
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(120000.0, 400) == 1.0
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(125000.0, 190) == 1.4
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(769000.0, 1000) == 0.3
-    assert ep.calibrate.calibrate_azfp._calc_azfp_Sv_offset(769000.0, 150) == 1.4
+    assert _calc_azfp_Sv_offset(70000.0, 500) == 1.1
+    assert _calc_azfp_Sv_offset(38000.0, 700) == 0.9
+    assert _calc_azfp_Sv_offset(38000.0, 900) == 0.8
+    assert _calc_azfp_Sv_offset(120000.0, 175) == 1.4
+    assert _calc_azfp_Sv_offset(120000.0, 400) == 1.0
+    assert _calc_azfp_Sv_offset(125000.0, 190) == 1.4
+    assert _calc_azfp_Sv_offset(769000.0, 1000) == 0.3
+    assert _calc_azfp_Sv_offset(769000.0, 150) == 1.4
 
     env_params = {
         'temperature': 20.,
@@ -288,10 +293,11 @@ def test_compute_Sv_ek80_CW_complex(ek80_path):
         echodata, waveform_mode='CW', encode_mode='complex'
     )
     assert isinstance(ds_Sv, xr.Dataset) is True
-    ds_TS = ep.calibrate.compute_TS(
+    ds_Sp = ep.calibrate.compute_Sp(
         echodata, waveform_mode='CW', encode_mode='complex'
     )
-    assert isinstance(ds_TS, xr.Dataset) is True
+    assert isinstance(ds_Sp, xr.Dataset) is True
+    assert "Sp" in ds_Sp
 
 
 @pytest.mark.integration
@@ -305,10 +311,11 @@ def test_compute_Sv_ek80_BB_complex(ek80_path):
         echodata, waveform_mode='BB', encode_mode='complex'
     )
     assert isinstance(ds_Sv, xr.Dataset) is True
-    ds_TS = ep.calibrate.compute_TS(
+    ds_Sp = ep.calibrate.compute_Sp(
         echodata, waveform_mode='BB', encode_mode='complex'
     )
-    assert isinstance(ds_TS, xr.Dataset) is True
+    assert isinstance(ds_Sp, xr.Dataset) is True
+    assert "Sp" in ds_Sp
 
 
 @pytest.mark.integration
@@ -408,7 +415,7 @@ def test_compute_Sv_combined_ed_ping_time_extend_past_time1(ek80_path):
     [
         ("17031001.01A", "AZFP", "17030815.XML", None, None),
         ("DY1801_EK60-D20180211-T164025.raw", "EK60", None, None, None),
-        ("D20170912-T234910.raw", "EK80", None, "BB", "complex"),
+        ("D20170912-T234910.raw", "EK80", None, "FM", "complex"),
         ("D20230804-T083032.raw", "EK80", None, "CW", "complex"),
         ("Summer2018--D20180905-T033113.raw", "EK80", None, "CW", "power")
     ]
@@ -453,8 +460,8 @@ def test_check_echodata_backscatter_size(
             'pressure': 59,
         }
 
-    # Create calibration object
-    cal_obj = ep.calibrate.api.CALIBRATOR[ed.sonar_model](
+    # Prepare calibration state
+    cal_obj = PREPARATION_REGISTRY[SONAR_MODELS[ed.sonar_model]["family"]](
         ed,
         env_params=env_params,
         cal_params=None,
@@ -498,7 +505,7 @@ def test_check_echodata_backscatter_size(
         )
 
     # Run Backscatter Size check
-    cal_obj._check_echodata_backscatter_size()
+    _check_echodata_backscatter_size(cal_obj)
 
     # Check that warning message is called
     warning_message = (
@@ -514,17 +521,35 @@ def test_check_echodata_backscatter_size(
 
 @pytest.mark.integration
 def test_fm_equals_bb(ek80_path):
-    """Check that waveform_mode='BB' and waveform_mode='FM' result in the same Sv/TS."""
-    # Open Raw and Compute both Sv and both TS
-    ed = ep.open_raw(ek80_path / "D20170912-T234910.raw", sonar_model = "EK80")
-    ds_Sv_bb = ep.calibrate.compute_Sv(ed, waveform_mode="BB", encode_mode="complex")
-    ds_Sv_fm = ep.calibrate.compute_Sv(ed, waveform_mode="FM", encode_mode="complex")
-    ds_TS_bb = ep.calibrate.compute_TS(ed, waveform_mode="BB", encode_mode="complex")
-    ds_TS_fm = ep.calibrate.compute_TS(ed, waveform_mode="FM", encode_mode="complex")
+    """Check that waveform_mode='BB' and waveform_mode='FM' produce identical Sv and Sp."""
+    # Open Raw and Compute both Sv and both Sp
+    ed = ep.open_raw(ek80_path / "D20170912-T234910.raw", sonar_model="EK80")
+
+    with pytest.deprecated_call(match="'BB' is deprecated"):
+        ds_Sv_bb = ep.calibrate.compute_Sv(
+            ed, waveform_mode="BB", encode_mode="complex"
+        )
+
+    ds_Sv_fm = ep.calibrate.compute_Sv(
+        ed, waveform_mode="FM", encode_mode="complex"
+    )
+
+    with pytest.deprecated_call(match="'BB' is deprecated"):
+        ds_Sp_bb = ep.calibrate.compute_Sp(
+            ed, waveform_mode="BB", encode_mode="complex"
+        )
+
+    ds_Sp_fm = ep.calibrate.compute_Sp(
+        ed, waveform_mode="FM", encode_mode="complex"
+    )
 
     # Check that they are equal
     assert ds_Sv_bb.equals(ds_Sv_fm)
-    assert ds_TS_bb.equals(ds_TS_fm)
+    assert ds_Sp_bb.equals(ds_Sp_fm)
+    assert ds_Sv_bb.Sv.attrs["waveform_mode"] == "FM"
+    assert ds_Sp_bb.Sp.attrs["waveform_mode"] == "FM"
+    assert ds_Sv_fm.Sv.attrs["waveform_mode"] == "FM"
+    assert ds_Sp_fm.Sp.attrs["waveform_mode"] == "FM"
 
 
 @pytest.mark.integration

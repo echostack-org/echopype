@@ -286,3 +286,82 @@ bi500_test_data.zip:
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Snap
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Vlog
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Work
+
+ek80_cw_single_targets.zip:
+  documented_checksum: sha256:ace7ec3f7203c5623afdde2c9f3d20a1d056171e9a049b634a1def6c8fd46a05
+  instrument: EK80
+  description: 38 kHz CW split-beam data containing three-spined sticklebacks and herring.
+  source: null
+  contributor: Jonas Hentati-Sundberg
+  references:
+  - https://support.echoview.com/WebHelp/Reference/Algorithms/Operators/Single_Target_Detection/Single_target_detection_split_beam_method_2.htm
+  notes: >-
+    We kept only the first 150 pings of the original RAW file to reduce
+    the dataset size. We also include the bottom line and single-target
+    detections from Echoview 12.1 (Method 2), along with the detection
+    parameters used for the comparison. Calibration settings are taken
+    directly from the RAW file.
+  files:
+  - D20230626-T235835.raw
+  - single_targets_method2.target.csv
+  - bottom_line.depth.csv
+  - settings.json
+
+ts_spectrum_test_data.zip:
+  documented_checksum: sha256:8f9da569f53e83afff4ce34fcb6136f0fad9b43dd53c768657a92f43d6fbb5f4
+  instrument: EK80
+  description: 120 kHz FM split-beam data and CRIMAC reference outputs for target strength spectra TS(f).
+  source: CRIMAC-Raw-To-Svf-TSf, original recording IMR-D20211215-T143432-TSf.raw.
+  contributor: null
+  references:
+  - Andersen, L. N., et al. (2024). Quantitative processing of broadband data as implemented in a scientific split-beam echosounder.
+    Methods in Ecology and Evolution, 15(2), 317–328. https://doi.org/10.1111/2041-210X.14261
+  notes: >-
+    Five pings from channel WBT 747022-15 ES120-7CD_ES, retained as original RAW datagrams
+    with preceding non-acoustic metadata. The CRIMAC reference ping (original
+    zero-based index 509) is at index 2 in the subset. Complex receive samples
+    at the reference ping were verified against the NPZ reference.
+  files:
+  - IMR-D20211215-T143432-TSf.raw
+  - crimac_tsf_reference_outputs.npz
+
+sv_spectrum_test_data.zip:
+  documented_checksum: sha256:675ac9e04f91fbcf3a2fd79595a879a4722233486b62cd3f863e79d198c25585
+  instrument: EK80
+  description: 120 kHz FM split-beam data and CRIMAC reference outputs for volume backscattering strength spectra Sv(f).
+  source: CRIMAC-Raw-To-Svf-TSf, original recording IMR-D20210507-T074652-Svf.raw.
+  contributor: null
+  references:
+  - Andersen, L. N., et al. (2024). Quantitative processing of broadband data as implemented in a scientific split-beam echosounder.
+    Methods in Ecology and Evolution, 15(2), 317–328. https://doi.org/10.1111/2041-210X.14261
+  notes: >-
+    Five pings from channel WBT 723844-15 ES120-7C_ES, retained as original RAW datagrams
+    with preceding non-acoustic metadata. The CRIMAC reference ping (original
+    zero-based index 513) is at index 2 in the subset. Complex receive samples
+    at the reference ping were verified against the NPZ reference.
+    The intermediate matrices Y_pc_v_m_n and Y_tilde_pc_v_m_n were omitted
+    from the NPZ to reduce the dataset size.
+  files:
+  - IMR-D20210507-T074652-Svf.raw
+  - crimac_svf_reference_outputs.npz
+
+ek80_fm_single_targets.zip:
+  documented_checksum: sha256:fac9b809ff20a6ee295a02581621ba4ce92e6cf8ad52adbfa2f327a5622b7ac4
+  instrument: EK80
+  description: 200 kHz FM split-beam data with 181 Echoview single-target detections and corresponding broadband target strength spectra.
+  source: Original recording SLUAquaSailor2025-Phase0-D20250630-T131111-0.raw and corresponding Echoview exports.
+  contributor: Jonas Hentati-Sundberg
+  references: []
+  notes: >-
+    First 150 pings of channel EKA 266980-07 ES200-7CDK-Split, retained as
+    original RAW datagrams with preceding non-acoustic metadata. Echoview
+    scalar targets and spectral exports are restricted to the retained ping
+    time interval. Includes the ECS calibration file and regression settings.
+    The 69-sample rectangular spectral extraction window and NFFT of 250
+    are comparison settings, not confirmed Echoview configuration parameters.
+  files:
+  - SLUAquaSailor2025-Phase0-D20250630-T131111-0.raw
+  - single_targets.target.csv
+  - single_targets_wideband_freq_resp.csv
+  - EchoviewCalibrationGotland190711.ecs
+  - settings.json
