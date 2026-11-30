@@ -1,12 +1,11 @@
 from collections import defaultdict
-from functools import partial
 from typing import Dict, Literal, Optional, Union
 
 import numpy as np
 import xarray as xr
 from scipy import signal
 
-from ..convert.set_groups_ek80 import DECIMATION, FILTER_IMAG, FILTER_REAL
+from ...convert.set_groups_ek80 import DECIMATION, FILTER_IMAG, FILTER_REAL
 
 
 def tapered_chirp(
@@ -159,55 +158,6 @@ def get_filter_coeff(vend: xr.Dataset) -> Dict:
     return coeff
 
 
-def get_tau_effective(
-    ytx_dict: Dict[str, np.array],
-    fs_deci_dict: Dict[str, float],
-    waveform_mode: str,
-    channel: xr.DataArray,
-    ping_time: xr.DataArray,
-):
-    """Compute effective pulse length.
-
-    Parameters
-    ----------
-    ytx_dict : dict
-        A dict of transmit signals, with keys being the ``channel`` and
-        values being either a vector when the transmit signals are identical across all pings
-        or a 2D array when the transmit signals vary across ping
-    fs_deci_dict : dict
-        A dict of sampling frequency of the decimated (recorded) signal,
-        with keys being the ``channel``
-    waveform_mode : str
-        ``CW`` for CW-mode samples, either recorded as complex or power samples
-        ``BB`` for BB-mode samples, recorded as complex samples
-    """
-    tau_effective = {}
-    for ch, ytx in ytx_dict.items():
-        if waveform_mode == "BB":
-            ytxa = signal.convolve(ytx, np.flip(np.conj(ytx))) / np.linalg.norm(ytx) ** 2
-            ptxa = np.abs(ytxa) ** 2
-        elif waveform_mode == "CW":
-            ptxa = np.abs(ytx) ** 2  # energy of transmit signal
-        tau_effective[ch] = ptxa.sum() / (ptxa.max() * fs_deci_dict[ch])
-
-    # set up coordinates
-    if len(ytx.shape) == 1:  # ytx is a vector (transmit signals are identical across pings)
-        coords = {"channel": channel}
-    elif len(ytx.shape) == 2:  # ytx is a matrix (transmit signals vary across pings)
-        coords = {"channel": channel, "ping_time": ping_time}
-
-    vals = np.array(list(tau_effective.values())).squeeze()
-    if vals.size == 1:
-        vals = np.expand_dims(vals, axis=0)
-
-    tau_effective = xr.DataArray(
-        data=vals,
-        coords=coords,
-    )
-
-    return tau_effective
-
-
 def get_transmit_signal(
     beam: xr.Dataset,
     coeff: Dict,
@@ -215,7 +165,7 @@ def get_transmit_signal(
     fs: Union[float, xr.DataArray],
     drop_last_hanning_zero: bool = False,
 ):
-    """Reconstruct transmit signal and compute effective pulse length.
+    """Reconstruct the transmit signal.
 
     Parameters
     ----------
@@ -226,7 +176,7 @@ def get_transmit_signal(
         filter coefficients and decimation factors for constructing the transmit replica.
     waveform_mode : str
         ``CW`` for CW-mode samples, either recorded as complex or power samples
-        ``BB`` for BB-mode samples, recorded as complex samples
+        ``FM`` for FM-mode samples, recorded as complex samples
     drop_last_hanning_zero: bool, default False
         If true, uses the pyEcholab implementation of dropping the hanning window's
         last index value (which is zero). Else, follows the CRIMAC implementation and
@@ -235,15 +185,10 @@ def get_transmit_signal(
     Return
     ------
     y_all
-        Transmit replica (BB: broadband chirp, CW: constant frequency sinusoid)
+        Transmit replica (FM: broadband chirp, CW: constant frequency sinusoid)
     y_time_all
         Timestamp for the transmit replica
     """
-    # Make sure it is BB mode data
-    # This is already checked in calibrate_ek
-    # but keeping this here for use as standalone function
-    if waveform_mode == "BB" and np.all(beam["transmit_type"] == "CW"):
-        raise TypeError("File does not contain BB mode complex samples!")
     # Generate all transmit replica
     y_all = {}
     y_time_all = {}
@@ -263,9 +208,8 @@ def get_transmit_signal(
             ]:
                 tx_params[p] = np.unique(beam["frequency_nominal"].sel(channel=ch).values)
             else:
-                # Extract beam values and filter out NaNs
+                # Extract unique beam values and filter out NaNs
                 beam_values = np.unique(beam[p].sel(channel=ch))
-                # Filter out NaN values
                 beam_values_without_nan = beam_values[~np.isnan(beam_values)]
                 tx_params[p] = beam_values_without_nan
             if tx_params[p].size != 1:
@@ -280,112 +224,3 @@ def get_transmit_signal(
         y_time_all[ch] = y_tmp_time
 
     return y_all, y_time_all
-
-
-def _convolve_per_channel(backscatter_subset: np.ndarray, replica_dict: dict, channels: dict):
-    """
-    Convolve `backscatter_subset` array along range sample dimension for each channel.
-    The `backscatter_subset` array is a numpy array and has implicit dimensions
-    `('range_sample', 'channel')`.
-
-    When the `backscatter_subset` array is all 0s, we return it since the resulting
-    convolution will be all 0s, irrespective of what the corresponding transmit
-    signal is.
-
-    When this function is used in `compress_pulse`, the array that is being sent
-    as backscatter subset corresponds to a specific `ping_time` and `beam`, from
-    the backscatter array.
-    """
-    # Return if all 0s
-    if np.all(backscatter_subset == 0.0 + 0.0j):
-        return backscatter_subset
-    else:
-        # Create zeros like array from `backscatter_subset`
-        convolved = np.zeros_like(backscatter_subset, dtype=np.complex64)
-        # Iterate over channels
-        for ch_seq, channel in enumerate(channels):
-            # Extract replica values
-            replica = replica_dict[str(channel.values)]
-            # Convolve backscatter and chirp replica
-            convolved[:, ch_seq] = signal.convolve(
-                backscatter_subset[:, ch_seq], replica, mode="full"
-            )[replica.size - 1 :]
-        return convolved
-
-
-def compress_pulse(backscatter: xr.DataArray, chirp: Dict) -> xr.DataArray:
-    """Perform pulse compression on the backscatter data.
-
-    Parameters
-    ----------
-    backscatter : xr.DataArray
-        complex backscatter samples
-    chirp : dict
-        transmit chirp replica indexed by ``channel``
-
-    Returns
-    -------
-    xr.DataArray
-        A data array containing pulse compression output.
-    """
-    # Calculate the transmit signal values from the chirp dictionary
-    replica_dict = {
-        # Compute conjugate and flip for each channel's transmit signal
-        str(channel.values): np.flipud(np.conj(chirp[str(channel.values)]))
-        for channel in backscatter["channel"]
-    }
-
-    # Zero out backscatter NaN values
-    nan_mask = np.isnan(backscatter)
-    backscatter_with_zeroed_nans = xr.where(nan_mask, 0.0 + 0.0j, backscatter)
-
-    # Create a partial function of the convolve function to pass in chirp and channels
-    _convolve_per_channel_partial = partial(
-        _convolve_per_channel,
-        replica_dict=replica_dict,
-        channels=backscatter_with_zeroed_nans["channel"],
-    )
-
-    # Apply convolve on backscatter and replica (along range sample and channel dimension):
-    # To enable parallelized computation with `dask='parallelized'`, we rechunk to ensure that
-    #  the data is chunked with only one chunk along the core dimensions.
-    if backscatter_with_zeroed_nans.chunks is not None:
-        backscatter_with_zeroed_nans = backscatter_with_zeroed_nans.chunk(
-            {"range_sample": -1, "channel": -1}
-        )
-    pc = xr.apply_ufunc(
-        _convolve_per_channel_partial,
-        backscatter_with_zeroed_nans,
-        input_core_dims=[["range_sample", "channel"]],
-        output_core_dims=[["range_sample", "channel"]],
-        dask="parallelized",
-        vectorize=True,
-        output_dtypes=[np.complex64],
-    )
-
-    # Restore NaN values in the pulse compressed array
-    pc = xr.where(nan_mask, np.nan, pc)
-
-    return pc
-
-
-def get_norm_fac(chirp: Dict) -> xr.DataArray:
-    """
-    Get normalization factor from the chirp dictionary.
-
-    Parameters
-    ----------
-    chirp : dict
-        transmit chirp replica indexed by ``channel``
-
-    Returns
-    -------
-    xr.DataArray
-        A data array containing the normalization factor, with channel coordinate
-    """
-    norm_fac = []
-    ch_all = []
-    for ch, tx in chirp.items():
-        norm_fac.append(np.linalg.norm(tx) ** 2)
-        ch_all.append(ch)
-    return xr.DataArray(norm_fac, coords={"channel": ch_all})

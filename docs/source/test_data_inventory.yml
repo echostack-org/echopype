@@ -286,3 +286,23 @@ bi500_test_data.zip:
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Snap
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Vlog
   - N031-S445-S2000008-F011990-T01-D20000921-T034142-Work
+
+ek80_cw_single_targets.zip:
+  documented_checksum: sha256:ace7ec3f7203c5623afdde2c9f3d20a1d056171e9a049b634a1def6c8fd46a05
+  instrument: EK80
+  description: 38 kHz CW split-beam data containing three-spined sticklebacks and herring.
+  source: null
+  contributor: Jonas Hentati-Sundberg
+  references:
+  - https://support.echoview.com/WebHelp/Reference/Algorithms/Operators/Single_Target_Detection/Single_target_detection_split_beam_method_2.htm
+  notes: >-
+    We kept only the first 150 pings of the original RAW file to reduce
+    the dataset size. We also include the bottom line and single-target
+    detections from Echoview 12.1 (Method 2), along with the detection
+    parameters used for the comparison. Calibration settings are taken
+    directly from the RAW file.
+  files:
+  - D20230626-T235835.raw
+  - single_targets_method2.target.csv
+  - bottom_line.depth.csv
+  - settings.json

@@ -57,6 +57,7 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
         "resample_to_geometry_example_data.zip",
         "ts_spectrum_example_data.zip",
         "bi500_test_data.zip",
+        "ek80_cw_single_targets.zip",
     ]
 
     # v0.11.1a2 checksums (GitHub release assets)
@@ -86,6 +87,7 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
         "legacy_datatree.zip": "sha256:820cd252047dbf35fa5fb04a9aafee7f7659e0fe4f7d421d69901c57deb6c9d5",  # noqa: E501
         "resample_to_geometry_example_data.zip": "sha256:1a45e3ac31ef16d742b16155dc4b7f62511abd8d25547f55fcd9146446f60d07",
         "ts_spectrum_example_data.zip": "sha256:dae603937d05d0d0a5dd41c90b9eafa3c540c95e0f6b298ceeddc7f23d163f4b",
+        "ek80_cw_single_targets.zip": "sha256:ace7ec3f7203c5623afdde2c9f3d20a1d056171e9a049b634a1def6c8fd46a05",  # noqa: E501
         "bi500_test_data.zip": "sha256:da0ec294cf1ea2906a8e4e435d648583a88d7d75a6f9d0b016595d644d54fb61",
     }
 
@@ -120,7 +122,9 @@ if os.getenv("USE_POOCH") == "True" and os.getenv("PYTEST_XDIST_WORKER") is None
                     time.sleep(1)
 
         with ZipFile(z, "r") as f:
-            f.extractall(out)
+            for member in f.infolist():
+                member.filename = member.filename.replace("\\", "/")
+                f.extract(member, out)
 
             # flatten single nested dir if needed
             try:

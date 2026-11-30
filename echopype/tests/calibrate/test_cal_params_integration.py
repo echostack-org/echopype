@@ -5,6 +5,7 @@ import xarray as xr
 from xarray.testing import assert_identical
 
 import echopype as ep
+from echopype.calibrate._preparation import prepare_azfp, prepare_ek60, prepare_ek80
 
 pytestmark = pytest.mark.integration
 
@@ -43,7 +44,7 @@ def test_cal_params_intake_AZFP(azfp_path):
     )
 
     # Manually add cal params in Vendor group and construct cal object
-    cal_obj = ep.calibrate.calibrate_azfp.CalibrateAZFP(
+    cal_obj = prepare_azfp(
         echodata=ed, cal_params={"EL": EL_ext}, env_params=env_ext
     )
 
@@ -55,11 +56,16 @@ def test_cal_params_intake_AZFP(azfp_path):
     assert_identical(ds_Sv["EL"], cal_params_manual["EL"])
     
     # Check passing Sv_offset values manually 
-    Sv_ext = xr.DataArray([1., 2., 3., 4.], dims=["channel"], coords={"channel": chan}, name="Sv_offset")
+    Sv_ext = xr.DataArray(
+        [1., 2., 3., 4.],
+        dims=["channel"],
+        coords={"channel": chan},
+        name="Sv_offset",
+    )
     cal_params_manual = ep.calibrate.cal_params.get_cal_params_AZFP(
         beam=ed["Sonar/Beam_group1"], vend=ed["Vendor_specific"], user_dict={"Sv_offset": Sv_ext}
     )
-    cal_obj = ep.calibrate.calibrate_azfp.CalibrateAZFP(
+    cal_obj = prepare_azfp(
         echodata=ed, cal_params={"Sv_offset" : Sv_ext}, env_params=env_ext
     )
     ds_Sv = ep.calibrate.compute_Sv(ed, cal_params={"Sv_offset" : Sv_ext}, env_params=env_ext)
@@ -91,7 +97,7 @@ def test_cal_params_intake_EK60(ek60_path):
     ed["Vendor_specific"]["gain_correction"].data[0, 1] = gain_ext.data[0]  # GPT  18 kHz 009072058c8d 1-1 ES18-11  # noqa: E501
     ed["Vendor_specific"]["gain_correction"].data[1, 2] = gain_ext.data[1]  # GPT  38 kHz 009072058146 2-1 ES38B  # noqa: E501
     ed["Vendor_specific"]["gain_correction"].data[2, 4] = gain_ext.data[2]  # GPT 120 kHz 00907205a6d0 4-1 ES120-7C  # noqa: E501
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK60(echodata=ed, env_params=None, cal_params=None, ecs_file=None)  # noqa: E501
+    cal_obj = prepare_ek60(echodata=ed, env_params=None, cal_params=None, ecs_file=None)  # noqa: E501
 
     # Check cal params ingested from both ways
     # Need to drop ping_time for cal_obj.cal_params since get_vend_cal_params_power
@@ -130,15 +136,15 @@ def test_cal_params_intake_EK80_BB_complex(ek80_cal_path):
     freq_center = (
         (beam["transmit_frequency_start"] + beam["transmit_frequency_stop"]).sel(channel=chan_sel) / 2)  # noqa: E501
     cal_params_manual = ep.calibrate.cal_params.get_cal_params_EK(
-        "BB", freq_center, beam, vend, {"gain_correction": gain_freq_dep}
+        "FM", freq_center, beam, vend, {"gain_correction": gain_freq_dep}
     )
 
     # Manually add freq-dependent cal params in Vendor group
     # and construct cal object
     ed["Vendor_specific"]["gain"].data[1, :] = gain_freq_dep[0, :]  # WBT 714590-15 ES70-7C
     ed["Vendor_specific"]["gain"].data[2, :] = gain_freq_dep[1, :]  # WBT 714596-15 ES38-7
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
-        echodata=ed, waveform_mode="BB", encode_mode="complex", cal_params=None, env_params=None
+    cal_obj = prepare_ek80(
+        echodata=ed, waveform_mode="FM", encode_mode="complex", cal_params=None, env_params=None
     )
 
     # Check cal params ingested from both ways
@@ -146,7 +152,7 @@ def test_cal_params_intake_EK80_BB_complex(ek80_cal_path):
 
     # Check against the final cal params in the calibration output
     ds_Sv = ep.calibrate.compute_Sv(
-        ed, waveform_mode="BB", encode_mode="complex", cal_params={"gain_correction": gain_freq_dep}
+        ed, waveform_mode="FM", encode_mode="complex", cal_params={"gain_correction": gain_freq_dep}
     )
     cal_params_manual["gain_correction"].name = "gain_correction"
     assert np.allclose(
@@ -196,7 +202,7 @@ def test_cal_params_intake_EK80_CW_complex(ek80_cal_path):
     ed["Vendor_specific"]["gain_correction"].data[1, 4] = cal_params_manual["gain_correction"].data[1]  # WBT 714583-15 ES120-7C  # noqa: E501
     ed["Vendor_specific"]["gain_correction"].data[4, 4] = cal_params_manual["gain_correction"].data[2]  # WBT 714597-15 ES333-7C  # noqa: E501
     ed["Vendor_specific"]["gain_correction"].data[5, 4] = cal_params_manual["gain_correction"].data[3]  # WBT 714605-15 ES200-7C  # noqa: E501
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed, waveform_mode="CW", encode_mode="complex", cal_params=None, env_params=None
     )
 

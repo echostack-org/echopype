@@ -2,12 +2,25 @@
 Contains functions that are specific to Simrad echo sounders
 """
 
+import warnings
 from typing import Optional, Tuple
 
 import numpy as np
 
 from ..core import SONAR_MODELS
 from .echodata import EchoData
+
+
+def normalize_waveform_mode(waveform_mode: str | None, *, stacklevel: int = 2):
+    """Translate the deprecated BB spelling at the API boundary."""
+    if waveform_mode == "BB":
+        warnings.warn(
+            "'BB' is deprecated and will be removed in a future release. Please use 'FM' instead.",
+            DeprecationWarning,
+            stacklevel=stacklevel,
+        )
+        return "FM"
+    return waveform_mode
 
 
 def check_input_args_combination(
@@ -28,24 +41,24 @@ def check_input_args_combination(
         States whether pulse compression should be used
     """
 
-    if waveform_mode not in ["CW", "BB"]:
-        raise ValueError("The input waveform_mode must be either 'CW' or 'BB'!")
+    if waveform_mode not in ["CW", "FM"]:
+        raise ValueError("The input waveform_mode must be either 'CW' or 'FM'!")
 
     if encode_mode not in ["complex", "power"]:
         raise ValueError("The input encode_mode must be either 'complex' or 'power'!")
 
-    # BB has complex data only, but CW can have complex or power data
-    if (waveform_mode == "BB") and (encode_mode == "power"):
+    # FM has complex data only, but CW can have complex or power data
+    if (waveform_mode == "FM") and (encode_mode == "power"):
         raise ValueError(
-            "Data from broadband ('BB') transmission must be recorded as complex samples"
+            "Data from broadband ('FM') transmission must be recorded as complex samples"
         )
 
-    # make sure that we have BB and complex inputs, if pulse compression is selected
+    # make sure that we have FM and complex inputs, if pulse compression is selected
     if pulse_compression is not None:
-        if pulse_compression and ((waveform_mode != "BB") or (encode_mode != "complex")):
+        if pulse_compression and ((waveform_mode != "FM") or (encode_mode != "complex")):
             raise RuntimeError(
                 "Pulse compression can only be used with "
-                "waveform_mode='BB' and encode_mode='complex'"
+                "waveform_mode='FM' and encode_mode='complex'"
             )
 
 
@@ -61,7 +74,7 @@ def _retrieve_correct_beam_group_EK60(
     ----------
     echodata: EchoData
         An ``EchoData`` object holding the data
-    waveform_mode : {"CW", "BB"}
+    waveform_mode : {"CW", "FM"}
         Type of transmit waveform
     encode_mode : {"complex", "power"}
         Type of encoded return echo data
@@ -100,7 +113,7 @@ def _retrieve_correct_beam_group_EK80(
     ----------
     echodata: EchoData
         An ``EchoData`` object holding the data
-    waveform_mode : {"CW", "BB"}
+    waveform_mode : {"CW", "FM"}
         Type of transmit waveform
     encode_mode : {"complex", "power"}
         Type of encoded return echo data
@@ -152,7 +165,7 @@ def retrieve_correct_beam_group(echodata: EchoData, waveform_mode: str, encode_m
     echodata: EchoData
         An ``EchoData`` object holding the data corresponding to the
         waveform and encode modes
-    waveform_mode : {"CW", "BB"}
+    waveform_mode : {"CW", "FM"}
         Type of transmit waveform
     encode_mode : {"complex", "power"}
         Type of encoded return echo data

@@ -11,9 +11,9 @@ import pandas as pd
 import xarray as xr
 from flox.xarray import xarray_reduce
 
-# for seafloor detection
 from echopype.mask.seafloor_detection.bottom_basic import bottom_basic
 from echopype.mask.seafloor_detection.bottom_blackwell import bottom_blackwell
+from echopype.mask.single_target_detection.detect_from_Sp import detect_from_Sp
 
 from ..commongrid.utils import (
     _convert_bins_to_interval_index,
@@ -992,3 +992,56 @@ def detect_shoal(
         raise ValueError(f"Unsupported shoal detection method: {method}")
 
     return METHODS_SHOAL[method](ds, **params)
+
+
+# Registry of supported methods for single_target_detection
+METHODS_SINGLE_TARGET = {
+    "from_Sp": detect_from_Sp,
+}
+
+
+def detect_single_targets(
+    ds: xr.Dataset,
+    method: str,
+    params: dict,
+) -> xr.Dataset:
+    """
+    Run single-target detection using the selected method.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Acoustic dataset containing the fields required by the selected method.
+        Split-beam angles must be offset-corrected and expressed in degrees.
+    method : str
+        Name of the detection method to use. ``"from_Sp"`` supports CW and
+        pulse-compressed FM split-beam data (beam types 1 and 65).
+    params : dict
+        Method-specific parameters. This argument is required and no defaults
+        are assumed. For ``from_Sp``, ``beam_comp_model`` may be ``"simrad"``
+        or ``"provided"``. See the method docstring for the required parameters.
+        For FM, pulse-length criteria must be appropriate for the compressed
+        pulse, not the transmit chirp.
+
+    Returns
+    -------
+    xr.Dataset
+        Per-target detection results with dimension ``single_target``.
+    """
+
+    if method not in METHODS_SINGLE_TARGET:
+        raise ValueError(f"Unsupported single-target method: {method}")
+
+    if "channel" in ds.dims:
+        out = xr.concat(
+            [
+                METHODS_SINGLE_TARGET[method](ds.isel(channel=i), params)
+                for i in range(ds.sizes["channel"])
+            ],
+            dim="single_target",
+        )
+        out = out.assign_coords(single_target=np.arange(out.sizes["single_target"]))
+    else:
+        out = METHODS_SINGLE_TARGET[method](ds, params)
+
+    return out
