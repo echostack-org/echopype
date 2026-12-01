@@ -1,253 +1,9 @@
-import warnings
-
-import numpy as np
 import xarray as xr
 
-from ..core import SONAR_MODELS
 from ..echodata import EchoData
-from ..echodata.simrad import check_input_args_combination, retrieve_correct_beam_group
-from ..utils.prov import echopype_prov_attrs, source_files_vars
-from .calibrate_azfp import CalibrateAZFP
-from .calibrate_ek import CalibrateEK60, CalibrateEK80
-
-CALIBRATOR = {
-    "EK60": CalibrateEK60,
-    "EK80": CalibrateEK80,
-    "AZFP": CalibrateAZFP,
-    "AZFP6": CalibrateAZFP,
-    "ES70": CalibrateEK60,
-    "ES80": CalibrateEK80,
-    "EA640": CalibrateEK80,
-}
-
-
-def _compute_cal(
-    cal_type,
-    echodata: EchoData,
-    env_params=None,
-    cal_params=None,
-    ecs_file=None,
-    waveform_mode=None,
-    encode_mode=None,
-    assume_single_filter_time=None,
-    drop_last_hanning_zero=False,
-):
-    # Make waveform_mode "FM" equivalent to "BB"
-    waveform_mode = "BB" if waveform_mode == "FM" else waveform_mode
-
-    # TODO: consolidate the below block with simrad.py::check_input_args_combination()
-    # Check on waveform_mode, encode_mode inputs, and assumption on single filter time
-    if echodata.sonar_model == "EK80":
-        if waveform_mode is None or encode_mode is None:
-            raise ValueError("waveform_mode and encode_mode must be specified for EK80 calibration")
-        check_input_args_combination(waveform_mode=waveform_mode, encode_mode=encode_mode)
-    elif echodata.sonar_model in ("EK60", "AZFP", "AZFP6"):
-        if waveform_mode is not None and waveform_mode != "CW":
-            warnings.warn(
-                "This sonar model transmits only narrowband signals (waveform_mode='CW'). "
-                "Calibration will be in CW mode",
-                category=UserWarning,
-            )
-        if encode_mode is not None and encode_mode != "power":
-            warnings.warn(
-                "This sonar model only record data as power or power/angle samples "
-                "(encode_mode='power'). Calibration will be done on the power samples.",
-                category=UserWarning,
-            )
-
-    # Check that assume_single_filter_time is correctly passed in.
-    if (
-        echodata.sonar_model != "EK80" or encode_mode != "complex"
-    ) and assume_single_filter_time is not None:
-        raise ValueError("assume_single_filter_time can only be used on complex EK80 data.")
-
-    # Compute calibration dataset
-    def _compute_cal_ds(echodata, slice_dict):
-        # Set up calibration object
-        cal_obj = CALIBRATOR[echodata.sonar_model](
-            echodata,
-            env_params=env_params,
-            cal_params=cal_params,
-            ecs_file=ecs_file,
-            waveform_mode=waveform_mode,
-            encode_mode=encode_mode,
-            drop_last_hanning_zero=drop_last_hanning_zero,
-            slice_dict=slice_dict,
-        )
-
-        # For alternative implementation in _compute_cal
-        # # Skip calibration if Ex80 data and cal_obj.beam has no valid ping_time
-        # if hasattr(cal_obj, "beam") and cal_obj.beam["ping_time"].size == 0:
-        #     return None
-
-        # Check Echodata backscatter data size and recommend chunking if data is too large
-        cal_obj._check_echodata_backscatter_size()
-
-        # Perform calibration
-        if cal_type == "Sv":
-            cal_ds = cal_obj.compute_Sv()
-        else:
-            cal_ds = cal_obj.compute_TS()
-
-        return cal_ds
-
-    # Calibrate as a single dataset if not Ex80
-    model_family = SONAR_MODELS[echodata.sonar_model]["family"]
-    if model_family not in ["Ex80"]:
-        cal_ds = _compute_cal_ds(echodata, slice_dict={})
-
-    # If Ex80
-    else:
-        # if only 1 filter_time exists
-        if len(echodata["Vendor_specific"]["filter_time"]) == 1:
-            cal_ds = _compute_cal_ds(echodata, slice_dict={})
-
-        # if multiple filter_time exists
-        else:
-            if assume_single_filter_time:
-                # Will use the first encountered filter coeffs
-
-                # TODO: move below to within __init__ of cal object
-                ed_beam_group = retrieve_correct_beam_group(
-                    echodata=echodata, waveform_mode=waveform_mode, encode_mode=encode_mode
-                )
-                transmit_duration_nominal = echodata[ed_beam_group]["transmit_duration_nominal"]
-                # Grab the first valid filter time for each channel
-                first_valid_filter_time_per_channel = {}
-                for channel in transmit_duration_nominal.channel.values:
-                    valid_ping_times = (
-                        transmit_duration_nominal.sel(channel=[channel])
-                        .dropna(dim="ping_time")
-                        .ping_time.values
-                    )
-                    first_valid_filter_time_per_channel[channel] = valid_ping_times[0]
-
-                slice_dict = {
-                    "first_valid_filter_time_per_channel": first_valid_filter_time_per_channel
-                }
-
-                cal_ds = _compute_cal_ds(echodata, slice_dict=slice_dict)
-
-            # TODO: check why below does not work when only 1 filter_time exists
-            else:
-                # Will loop through filter_time for each channel and calibrate separately then merge
-                cal_ds_list = []  # List to accumulate calibration output
-
-                ed_beam_group = retrieve_correct_beam_group(
-                    echodata=echodata, waveform_mode=waveform_mode, encode_mode=encode_mode
-                )
-
-                # Calibrate each valid channel and filter/ping time pairing
-                valid = (
-                    echodata[ed_beam_group]["transmit_duration_nominal"]
-                    .stack(pairs=("channel", "ping_time"))
-                    .dropna("pairs")
-                )
-                filter_times_all = np.sort(echodata["Vendor_specific"]["filter_time"].data)
-                for channel, group in valid.groupby("channel"):
-                    filter_times = np.intersect1d(group["ping_time"].values, filter_times_all)
-
-                    for start_time, next_time in zip(
-                        filter_times,
-                        # set again as datetime64[ns] since np.append sets times to int
-                        np.append(filter_times[1:], None).astype("datetime64[ns]"),
-                    ):
-                        end_time = (
-                            None if next_time is None else next_time - np.timedelta64(1, "ns")
-                        )
-
-                        # TODO: filter_time=beam_group_start_time: consolidate
-                        slice_dict = {}
-                        slice_dict["filter_time"] = start_time
-                        slice_dict["channel"] = channel
-                        slice_dict["beam_group_start_time"] = start_time
-                        slice_dict["beam_group_end_time"] = end_time
-
-                        # Calibrate and drop filter_time
-                        cal_ds_iteration = _compute_cal_ds(echodata, slice_dict)
-                        cal_ds_list.append(cal_ds_iteration.drop_vars("filter_time"))
-
-                # # Alternative?
-                # for channel in echodata[ed_beam_group]["channel"].values:
-                #     # get all filter_time for this channel
-                #     filter_time_ch = (
-                #         echodata["Vendor_specific"]["WBT_coeffs_real"].sel(channel=channel)
-                #         .dropna("filter_time", how='all')["filter_time"].data
-                #     )
-                #     for f_seq, filter_time in enumerate(filter_time_ch):
-                #         # If last filter_time, set end_time to None
-                #         if f_seq == len(filter_time_ch) - 1:
-                #             end_time = None
-                #         else:
-                #             end_time = filter_time_ch[f_seq + 1] - np.timedelta64(1, "ns")
-
-                #         # TODO: filter_time=beam_group_start_time: consolidate
-                #         slice_dict = {}
-                #         slice_dict["filter_time"] = filter_time
-                #         slice_dict["channel"] = channel
-                #         slice_dict["beam_group_start_time"] = filter_time
-                #         slice_dict["beam_group_end_time"] = end_time
-
-                #         # Calibrate and drop filter_time
-                #         cal_ds_iteration = _compute_cal_ds(echodata, slice_dict)
-                #         if cal_ds_iteration is not None:
-                #             cal_ds_list.append(cal_ds_iteration.drop_vars("filter_time"))
-
-                # Merge across both channel and ping time dimensions
-                cal_ds = xr.merge(
-                    cal_ds_list,
-                    join="outer",
-                    compat="no_conflicts",
-                )
-
-    # Add attributes  # TODO: move outside of _compute_cal
-    def _add_attrs(cal_type, ds):
-        """Add attributes to backscattering strength dataset.
-        cal_type: Sv or TS
-        """
-        ds["range_sample"].attrs = {"long_name": "Along-range sample number, base 0"}
-        ds["echo_range"].attrs = {"long_name": "Range distance", "units": "m"}
-        ds[cal_type].attrs = {
-            "long_name": {
-                "Sv": "Volume backscattering strength (Sv re 1 m-1)",
-                "TS": "Target strength (TS re 1 m^2)",
-            }[cal_type],
-            "units": "dB",
-        }
-        if echodata.sonar_model == "EK80":
-            ds[cal_type] = ds[cal_type].assign_attrs(
-                {
-                    "waveform_mode": waveform_mode,
-                    "encode_mode": encode_mode,
-                }
-            )
-
-    _add_attrs(cal_type, cal_ds)
-
-    # Add provinance
-    # Provenance source files may originate from raw files (echodata.source_files)
-    # or converted files (echodata.converted_raw_path)
-    if echodata.source_file is not None:
-        source_file = echodata.source_file
-    elif echodata.converted_raw_path is not None:
-        source_file = echodata.converted_raw_path
-    else:
-        source_file = "SOURCE FILE NOT IDENTIFIED"
-
-    prov_dict = echopype_prov_attrs(process_type="processing")
-    prov_dict["processing_function"] = f"calibrate.compute_{cal_type}"
-    files_vars = source_files_vars(source_file)
-    cal_ds = (
-        cal_ds.assign(**files_vars["source_files_var"])
-        .assign_coords(**files_vars["source_files_coord"])
-        .assign_attrs(prov_dict)
-    )
-
-    # Add water_level to the created xr.Dataset
-    if "water_level" in echodata["Platform"].data_vars.keys():
-        cal_ds["water_level"] = echodata["Platform"].water_level
-
-    return cal_ds
+from ._workflow import _compute_cal
+from .ts import _compute_TS_from_Sp
+from .ts_spectrum import _compute_TS_spectrum_from_Sp
 
 
 def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
@@ -298,7 +54,7 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
 
         - `"CW"` for narrowband transmission,
           returned echoes recorded either as complex or power/angle samples
-        - `"BB"` or `"FM"` for broadband transmission,
+        - `"FM"` for broadband transmission (legacy `"BB"` is deprecated),
           returned echoes recorded as complex samples
 
     encode_mode : {"complex", "power"}, optional
@@ -329,7 +85,7 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
     Notes
     -----
     The EK80 echosounder can be configured to transmit
-    either broadband/frequency modulated (``waveform_mode="BB"`` or ``waveform_mode="FM"``)
+    either broadband/frequency modulated (``waveform_mode="FM"``)
     or narrowband (``waveform_mode="CW"``) signals.
     When transmitting in broadband mode, the returned echoes are
     encoded as complex samples (``encode_mode="complex"``).
@@ -349,105 +105,226 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
     return _compute_cal(cal_type="Sv", echodata=echodata, **kwargs)
 
 
-def compute_TS(echodata: EchoData, **kwargs):
+def compute_Sv_spectrum(
+    echodata: EchoData,
+    *,
+    NFFT: int | None = None,
+    window: str | tuple | float | None = "hann",
+    window_duration: float | None = None,
+    step_samples: int | None = None,
+    range_step: float | None = None,
+    **kwargs,
+) -> xr.Dataset:
     """
-    Compute target strength (TS) from raw data.
-
-    The calibration routine varies depending on the sonar type.
-    Currently this operation is supported for the following ``sonar_model``:
-    EK60, AZFP, EK80 (see Notes below for detail).
+    Compute frequency-dependent volume backscattering strength Sv(f)
+    from broadband EK80 complex data.
 
     Parameters
     ----------
     echodata : EchoData
-        An `EchoData` object created by using `open_raw` or `open_converted`
-
-    env_params : dict, optional
-        Environmental parameters needed for calibration.
-        Users can supply `"sound speed"` and `"absorption"` directly,
-        or specify other variables that can be used to compute them,
-        including `"temperature"`, `"salinity"`, and `"pressure"`.
-
-        For EK60 and EK80 echosounders, by default echopype uses
-        environmental variables stored in the data files.
-        For AZFP echosounder, all environmental parameters need to be supplied.
-        AZFP echosounders typically are equipped with an internal temperature
-        sensor, and some are equipped with a pressure sensor, but automatically
-        using these pressure data is not currently supported.
-
-    cal_params : dict, optional
-        Intrument-dependent calibration parameters.
-
-        For EK60, EK80, and AZFP echosounders, by default echopype uses
-        environmental variables stored in the data files.
-        Users can optionally pass in custom values shown below.
-
-        - for EK60 echosounder, allowed parameters include:
-          `"sa_correction"`, `"gain_correction"`, `"equivalent_beam_angle"`
-        - for AZFP echosounder, allowed parameters include:
-          `"EL"`, `"DS"`, `"TVR"`, `"VTX0"`, `"equivalent_beam_angle"`, `"Sv_offset"`
-
-        Passing in calibration parameters for other echosounders
-        are not currently supported.
-
-    waveform_mode : {"CW", "BB", "FM"}, optional
-        Type of transmit waveform.
-        Required only for data from the EK80 echosounder
-        and not used with any other echosounder.
-
-        - `"CW"` for narrowband transmission,
-          returned echoes recorded either as complex or power/angle samples
-        - `"BB"` or `"FM"` for broadband transmission,
-          returned echoes recorded as complex samples
-
-    encode_mode : {"complex", "power"}, optional
-        Type of encoded return echo data.
-        Required only for data from the EK80 echosounder
-        and not used with any other echosounder.
-
-        - `"complex"` for complex samples
-        - `"power"` for power/angle samples, only allowed when
-          the echosounder is configured for narrowband transmission
-
-    assume_single_filter_time : boolean, optional
-        If true, filter coefficients and decimation values will be used from the first
-        filter time. If false, all filter times will be used.
-
-    drop_last_hanning_zero: bool, default False
-        If true, uses the pyEcholab implementation of dropping the hanning window's
-        last index value (which is zero). Else, follows the CRIMAC implementation and
-        keeps the last zero. This is here for CI test purposes.
+        EK80 FM complex data.
+    window_duration : float, optional
+        Analysis window duration in seconds, rounded to recorded samples.
+        By default, use the next power of two in samples at or above four
+        times the nominal transmit duration (CRIMAC defHanningWindow).
+    window : str, tuple, float or None, default "hann"
+        Symmetric SciPy window (``scipy.signal.get_window``, ``fftbins=False``).
+        None selects a rectangular window. The window is RMS-normalized.
+    step_samples : int, optional
+        Window stride in recorded samples (default: half the window length).
+        Cannot be specified together with range_step.
+    range_step : float, optional
+        Requested spacing between window centres in metres. Converted to the nearest
+        positive sample stride for each channel and filter-time slice using its
+        median finite positive sound speed. The actual spacing can vary by ping and
+        is returned as range_step in the output dataset.
+    NFFT : int, optional
+        FFT length, at least the window and full autocorrelation lengths.
+        By default, use the window length when the autocorrelation fits,
+        otherwise the next power of two satisfying both conditions.
+        Output frequencies are native FFT bins within the transmit band, with
+        spacing equal to the recorded sample rate divided by NFFT.
 
     Returns
     -------
     xr.Dataset
-        The calibrated TS dataset, including calibration parameters
-        and environmental variables used in the calibration operations.
+        Sv_spectrum(channel, ping_time, range_bin, frequency), with echo_range
+        and range_sample identifying window centres. Different channel grids
+        are outer-aligned and unsupported frequencies are NaN.
 
     Notes
     -----
-    The EK80 echosounder can be configured to transmit
-    either broadband/frequency modulated (``waveform_mode="BB"`` or ``waveform_mode="FM"``)
-    or narrowband (``waveform_mode="CW"``) signals.
-    When transmitting in broadband mode, the returned echoes are
-    encoded as complex samples (``encode_mode="complex"``).
-    When transmitting in narrowband mode, the returned echoes can be encoded
-    either as complex samples (``encode_mode="complex"``)
-    or as power/angle combinations (``encode_mode="power"``) in a format
-    similar to those recorded by EK60 echosounders.
-
-    The current calibration implemented for EK80 broadband complex data
-    uses band-integrated TS with the gain computed at the center frequency
-    of the transmit signal.
-
-    Note that in the fisheries acoustics context, it is customary to
-    associate TS to a single scatterer.
-    TS is defined as: TS = 10 * np.log10 (sigma_bs), where sigma_bs
-    is the backscattering cross-section.
-
-    For details, see:
-    MacLennan et al. 2002. A consistent approach to definitions and
-    symbols in fisheries acoustics. ICES J. Mar. Sci. 59: 365-369.
-    https://doi.org/10.1006/jmsc.2001.1158
+    Implements Andersen et al. (2024), Eqs. 29 and 31–37
+    (https://doi.org/10.1111/2041-210X.14261). Uses vendor gain with the
+    CRIMAC zero-angle correction for split-beam transducers, frequency-scaled
+    equivalent beam angle and FG absorption. Incomplete
+    windows are excluded. Custom gain, equivalent beam angle, ECS calibration
+    and directly supplied absorption are not supported by this implementation.
     """
-    return _compute_cal(cal_type="TS", echodata=echodata, **kwargs)
+    cal_params = kwargs.get("cal_params") or {}
+    env_params = kwargs.get("env_params") or {}
+    if kwargs.get("ecs_file") is not None or any(
+        cal_params.get(p) is not None for p in ("gain_correction", "equivalent_beam_angle")
+    ):
+        raise ValueError("Sv_spectrum currently requires vendor gain and equivalent beam angle.")
+    if env_params.get("sound_absorption") is not None or env_params.get(
+        "formula_absorption"
+    ) not in (None, "FG"):
+        raise ValueError("Sv_spectrum currently requires FG frequency-dependent absorption.")
+    return _compute_cal(
+        cal_type="Sv_spectrum",
+        echodata=echodata,
+        NFFT=NFFT,
+        window=window,
+        window_duration=window_duration,
+        step_samples=step_samples,
+        range_step=range_step,
+        **kwargs,
+    )
+
+
+def compute_Sp(echodata: EchoData, **kwargs) -> xr.Dataset:
+    """
+    Compute point scattering strength (Sp) from raw data.
+
+    For both CW and FM data, Sp is computed on the range grid. For CW it uses
+    received power; for EK80 FM complex data it uses pulse-compressed power
+    and calibration parameters evaluated at the centre frequency.
+    For AZFP and AZFP6, this is the gridded quantity formerly returned by
+    compute_TS, using the manufacturer's point-scattering range correction.
+
+    Parameters
+    ----------
+    echodata : EchoData
+        An EchoData object created by open_raw or open_converted.
+    **kwargs
+        Calibration and environmental parameters, waveform and encoding modes,
+        and filter options as described in compute_Sv.
+
+    Returns
+    -------
+    Sp : xr.Dataset
+        Dataset containing point scattering strength (``Sp``) and the
+        corresponding range (``echo_range``) in metres.
+    """
+    return _compute_cal(cal_type="Sp", echodata=echodata, **kwargs)
+
+
+def compute_TS(
+    source_Sp: xr.Dataset | EchoData | None = None,
+    *,
+    point_locations: xr.Dataset | None = None,
+    **kwargs,
+) -> xr.Dataset:
+    """Compute target strength (TS) at individual target locations.
+
+    Parameters
+    ----------
+    source_Sp : xr.Dataset
+        Output of compute_Sp, containing Sp on the channel, ping_time and
+        range_sample grid. EchoData input is no longer supported.
+    point_locations : xr.Dataset
+        Single-target locations with beam_comp_db in dB, such as the output
+        of detect_single_targets(method="from_Sp"). Required.
+    **kwargs
+        Legacy calibration options are not supported. The echodata keyword
+        is recognized only to provide a migration error.
+
+    Returns
+    -------
+    xr.Dataset
+        Target locations and uncompensated_TS, compensated_TS and beam_comp_db
+        on (single_target, frequency_bin), with one bin at the nominal channel
+        frequency per target.
+
+    Notes
+    -----
+    TS is defined as 10 * log10(sigma_bs), where sigma_bs is the backscattering
+    cross-section. See MacLennan et al. (2002),
+    https://doi.org/10.1006/jmsc.2001.1158.
+    For gridded point scattering strength, use compute_Sp instead.
+    For broadband target spectra, use compute_Sp_spectrum and compute_TS_spectrum.
+    """
+    # Reject legacy calls with an explicit migration message.
+    if "echodata" in kwargs or isinstance(source_Sp, EchoData):
+        raise TypeError(
+            "compute_TS(EchoData) is deprecated and no longer supported. "
+            "Use compute_Sp(echodata, ...) for gridded point scattering strength, "
+            "or compute_TS(ds_Sp, point_locations=...) for individual targets."
+        )
+
+    if kwargs:
+        raise TypeError("Calibration options must be passed to compute_Sp(), not compute_TS().")
+    if not isinstance(source_Sp, xr.Dataset):
+        raise TypeError("compute_TS requires an Sp dataset from compute_Sp().")
+    if point_locations is None:
+        raise ValueError("point_locations must be provided when computing single-target TS.")
+    return _compute_TS_from_Sp(source_Sp=source_Sp, point_locations=point_locations)
+
+
+def compute_TS_spectrum(source_Sp: xr.Dataset) -> xr.Dataset:
+    """Compute beam-compensated TS(f) from an Sp(f) target dataset.
+
+    Parameters
+    ----------
+    source_Sp : xr.Dataset
+        Output of compute_Sp_spectrum, containing Sp_spectrum and the
+        frequency-dependent two-way beam_comp_db on the same target grid.
+
+    Returns
+    -------
+    xr.Dataset
+        Input target spectra and metadata with TS_spectrum added, retaining
+        the (single_target, frequency_bin) grid of modern Sp(f) datasets. Targets
+        without valid angular compensation have NaN TS(f). Raises ValueError
+        if no target has a valid compensation. No pulse compression or FFT
+        is repeated, and the input dataset is not modified.
+    """
+    if not isinstance(source_Sp, xr.Dataset):
+        raise TypeError("compute_TS_spectrum requires a dataset from compute_Sp_spectrum().")
+    return _compute_TS_spectrum_from_Sp(source_Sp)
+
+
+def compute_Sp_spectrum(echodata: EchoData, **kwargs) -> xr.Dataset:
+    """
+    Compute broadband frequency-dependent point scattering strength, Sp(f),
+    from EK80 broadband/FM complex data.
+
+    Parameters
+    ----------
+    point_locations : xr.Dataset
+        Locations of targets for which Sp(f) should be computed.
+        Accepts detector output with ``channel``, ``ping_time``, and
+        ``single_target_range`` for each ``single_target``.
+        If ``target_range_min`` and ``target_range_max`` are
+        provided, they define the target echo segment. Otherwise, the segment
+        is built around ``single_target_range`` using ``NFFT`` and
+        ``fraction_before_point_location``.
+
+    NFFT : int, optional
+        Number of FFT points. Defaults to 1024, increased to the next power of
+        two if an explicit target gate is longer. An explicitly supplied NFFT
+        must be at least the echo segment length. Output frequencies are native
+        FFT bins in the transmit band, spaced by the recorded sample rate / NFFT.
+
+    fraction_before_point_location : float, default 0.25
+        Fraction of the NFFT-length echo segment before the target location
+        when no explicit range bounds are provided. Ignored when both bounds
+        are supplied.
+
+    window : str, tuple, float or None, default None
+        Window passed directly to ``scipy.signal.get_window``. If ``None``,
+        a rectangular/boxcar window is used.
+
+    Returns
+    -------
+    xr.Dataset
+        Dataset containing uncompensated Sp(f), target locations, raw split-beam
+        angles and frequency-dependent two-way beam compensation (beam_comp_db)
+        when available. For unsupported beam geometries or missing angular
+        calibration, the beam compensation is NaN; Sp(f) remains usable.
+        Spectra use (single_target, frequency_bin)
+        with a physical frequency coordinate in Hz on both dimensions. Shorter
+        frequency grids are padded with NaN, without interpolation.
+    """
+    return _compute_cal(cal_type="Sp_spectrum", echodata=echodata, **kwargs)
