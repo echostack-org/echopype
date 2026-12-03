@@ -248,7 +248,7 @@ def _compute_cal(
         cal_ds["water_level"] = echodata["Platform"].water_level
 
     # Store text as variable-length UTF-8 when exporting to Zarr v3.
-    for name, variable in cal_ds.variables.items():
+    for name, variable in list(cal_ds.variables.items()):
         if variable.dtype.kind == "U":
             cal_ds[name] = variable.astype(object)
 
