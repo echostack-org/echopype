@@ -137,19 +137,22 @@ class SetGroupsBase(abc.ABC):
 
     def set_nmea(self) -> xr.Dataset:
         """Set the Platform/NMEA group."""
-        # Save nan if nmea data is not encoded in the raw file
-        if len(self.parser_obj.nmea["nmea_string"]) != 0:
+        nmea = getattr(self.parser_obj, "nmea", None)
+        if nmea is None:
+            time = np.array([], dtype="datetime64[ns]")
+            raw_nmea = np.array([], dtype=str)
+        elif len(nmea["nmea_string"]) != 0:
             # Convert np.datetime64 numbers to nanoseconds since 1970-01-01 00:00:00Z
             # due to xarray.to_netcdf() error on encoding np.datetime64 objects directly
             # print(np.array(self.parser_obj.nmea["timestamp"])[idx_loc].shape)
             time, _, _ = xr.coding.times.encode_cf_datetime(
-                self.parser_obj.nmea["timestamp"],
+                nmea["timestamp"],
                 **{
                     "units": DEFAULT_TIME_ENCODING["units"],
                     "calendar": DEFAULT_TIME_ENCODING["calendar"],
                 },
             )
-            raw_nmea = self.parser_obj.nmea["nmea_string"]
+            raw_nmea = nmea["nmea_string"]
         else:
             time = [np.nan]
             raw_nmea = [np.nan]
