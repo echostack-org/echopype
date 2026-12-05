@@ -5,6 +5,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation as R
 import os
 
+from echopype.tests.echodata.utils import get_mock_echodata
 from echopype.utils.align import align_to_ping_time
 
 import echopype as ep
@@ -277,27 +278,30 @@ def test_ek_depth_utils_group_variable_NaNs_logger_warnings(recwarn, ek80_path):
         assert any(expected_warning in str(record.message) for record in recwarn)
 
 
-@pytest.mark.integration
-def test_add_depth_tilt_depth_use_arg_logger_warnings(recwarn, ek80_path):
+@pytest.fixture
+def synthetic_depth_inputs():
+    ds = xr.Dataset(
+        {"echo_range": (("ping_time", "range_sample"), [[0.0, 0.5, 1.0]])},
+        coords={"ping_time": [np.datetime64("2024-07-04T12:00:00")]},
+    )
+    return ds, get_mock_echodata(sonar_model="EK80")
+
+
+@pytest.mark.unit
+def test_add_depth_tilt_depth_use_arg_logger_warnings(recwarn, synthetic_depth_inputs):
     """
     Tests warnings when `tilt` and `depth_offset` are being passed in when other
     `use_*` arguments are passed in as `True`.
     """
-    raw_file = ek80_path / "ncei-wcsd/SH2106/EK80/Reduced_Hake-D20210701-T131621.raw"
-    if not os.path.isfile(raw_file):
-        pytest.skip(f"Missing EK80 RAW: {raw_file}")
-
-    # Open EK Raw file and Compute Sv
-    ed = ep.open_raw(raw_file, sonar_model="EK80")
-    ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="power")
+    ds_Sv, ed = synthetic_depth_inputs
 
     # Run `add_depth` with `tilt`, `depth_offset` as Non-NaN, using beam group angles,
     # and platform vertical offset values
     ep.consolidate.add_depth(
         ds_Sv,
         ed,
-        depth_offset=9.15,
-        tilt=0.1,
+        depth_offset=ds_Sv.ping_time.copy(data=[9.15]),
+        tilt=ds_Sv.ping_time.copy(data=[0.1]),
         use_platform_vertical_offsets=True,
         use_beam_angles=True,
     )
@@ -346,16 +350,10 @@ def test_add_depth_without_echodata():
     assert history_attribute_without_time == ". `depth` calculated using: Sv `echo_range`."
 
 
-@pytest.mark.integration
-def test_add_depth_errors(ek80_path):
+@pytest.mark.unit
+def test_add_depth_errors(synthetic_depth_inputs):
     """Check if all `add_depth` errors are raised appropriately."""
-    raw_file = ek80_path / "ncei-wcsd/SH2106/EK80/Reduced_Hake-D20210701-T131621.raw"
-    if not os.path.isfile(raw_file):
-        pytest.skip(f"Missing EK80 RAW: {raw_file}")
-
-    # Open EK Raw file and Compute Sv
-    ed = ep.open_raw(raw_file, sonar_model="EK80")
-    ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="power")
+    ds_Sv, ed = synthetic_depth_inputs
 
     # Test that all three errors are called:
     with pytest.raises(ValueError, match=(
