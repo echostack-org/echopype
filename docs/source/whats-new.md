@@ -634,38 +634,38 @@ This is a minor release that contains an experimental new feature and a number o
 
 - (beta) Allow interpolating CTD data in calibration (#464)
 
-  - Interpolation currently allowed along the ``ping_time`` dimension (the ``"stationary"`` case) and across ``latitude`` and ``longitude`` (the ``"mobile"`` case).
-  - This mechanism is enabled via a new ``EnvParams`` class at input of calibration functions.
+  - Interpolation currently allowed along the `ping_time` dimension (the ``"stationary"`` case) and across `latitude` and `longitude` (the ``"mobile"`` case).
+  - This mechanism is enabled via a new `EnvParams` class at input of calibration functions.
 
 ## Enhancements
 
-- Make visualize module fully optional with ``matplotlib``, ``cmocean`` being optional dependency (#526, #559)
-- Set range entries with no backscatter data to NaN in output of ``echodata.compute_range()`` (#547) and still allows quick visualization (#555)
-- Add ``codespell`` GitHub action to ensure correct spellings of words (#557)
-- Allow ``sonar_model="EA640"`` for ``open_raw`` (before it had to be "EK80") (#539)
+- Make visualize module fully optional with `matplotlib`, `cmocean` being optional dependency (#526, #559)
+- Set range entries with no backscatter data to NaN in output of `echodata.compute_range()` (#547) and still allows quick visualization (#555)
+- Add `codespell` GitHub action to ensure correct spellings of words (#557)
+- Allow `sonar_model="EA640"` for `open_raw` (before it had to be "EK80") (#539)
 
 ## Bug fixes
 
-- Allow using ``sonar_model="EA640"`` (#538, #539)
+- Allow using `sonar_model="EA640"` (#538, #539)
 - Allow flexible and empty environment variables in EA640/EK80 files (#537)
-- Docstring overhaul and fix bugs in ``utils.uwa`` (#525)
+- Docstring overhaul and fix bugs in `utils.uwa` (#525)
 
 ## Documentation
 
 - Upgrade echopype docs to use jupyter book (#543)
-- Change the RTD ``latest`` to point to the ``dev`` branch (#467)
+- Change the RTD `latest` to point to the `dev` branch (#467)
 
 ## Testing
 
 - Update convert tests to enable parallel testing (#556)
 - Overhaul tests (#523, #498)
 
-  - use ``pytest.fixture`` for testing
+  - use `pytest.fixture` for testing
   - add ES70/ES80/EA640 test files
   - add new EK80 small test files with parameter combinations
   - reduce size for a subset of large EK80 test data files
 
-- Add packaging testing for the ``dev`` branch (#554)
+- Add packaging testing for the `dev` branch (#554)
 
 
 # v0.5.5 (2021 Dec 10)
@@ -681,23 +681,23 @@ This is a minor release that includes new features, enhancements, bug fixes, and
 
 ## Enhancements
 
-- ``update_platform`` method for ``EchoData`` now include proper variable attributes and correctly selects time range of platform data variables corresponding to those of the acoustic data (#476, #492, #493, #488)
-- Improve testing for ``preprocess.compute_MVBS`` by running through real data for all supported sonar models (#454)
+- `update_platform` method for `EchoData` now include proper variable attributes and correctly selects time range of platform data variables corresponding to those of the acoustic data (#476, #492, #493, #488)
+- Improve testing for `preprocess.compute_MVBS` by running through real data for all supported sonar models (#454)
 - Generalize handling of Beam group coordinate attributes and a subset of variable attributes (#480, #493)
-- Allow optional kwargs when loading ``EchoData`` groups to enable delaying operations (#456)
+- Allow optional kwargs when loading `EchoData` groups to enable delaying operations (#456)
 
 ## Bug fixes
 
 - The gain factor for band-integrated Sv is now computed from broadband calibration data stored in the Vendor group (when available) or use nominal narrowband values (#446, #477)
-- Fix time variable encoding for ``combine_echodata`` (#486)
-- Fix missing ``ping_time`` dimension in AZFP Sv dataset to enable MVBS computation (#453)
+- Fix time variable encoding for `combine_echodata` (#486)
+- Fix missing `ping_time` dimension in AZFP Sv dataset to enable MVBS computation (#453)
 - Fix bugs re path when writing to cloud (#462)
 
 ## Documentation
 
 - Improvements to the "Contributing to echopype" page: Elaborate on the git branch workflow. Add description of PR squash and merge vs merge commit. Add instructions for running only a subset of tests locally (#482)
-- Add documentation about ``output_storage_options`` for writing to cloud storage (#482)
-- Add documentation and docstring for ``sonar_model`` in ``open_raw`` (#475)
+- Add documentation about `output_storage_options` for writing to cloud storage (#482)
+- Add documentation and docstring for `sonar_model` in `open_raw` (#475)
 - Improve documentation of EchoData object by adding a sample of the xarray Dataset HTML browser (#503)
 
 ## Others
@@ -711,19 +711,19 @@ This is a minor release that includes new features, enhancements, bug fixes, and
 ## Overview
 
 This is a minor release that contains a few bug fixes and new functionalities.
-The repo has migrated to use ``main`` instead of ``master`` after this release.
+The repo has migrated to use `main` instead of `master` after this release.
 
 ## New features
 
-- Adding external platform-related data (e.g., latitude, longitude) to the ``EchoData`` object via the ``update_platform`` method (#434)
+- Adding external platform-related data (e.g., latitude, longitude) to the `EchoData` object via the `update_platform` method (#434)
 - Allow converting and storing data with duplicated ping times (#433)
-- Add simple functions to compute summary statistics under the ``metrics`` subpackage (#444)
+- Add simple functions to compute summary statistics under the `metrics` subpackage (#444)
 
 ## Bug fixes
 
 - Allow string info in AD2CP data packet header (#438)
-- Re-attach ``sonar_model`` attribute to outputs of ``combine_echodata`` (#437)
-- Handle exception in ``open_converted`` due to potentially empty ``beam_power`` group in Zarr files (#447)
+- Re-attach `sonar_model` attribute to outputs of `combine_echodata` (#437)
+- Handle exception in `open_converted` due to potentially empty `beam_power` group in Zarr files (#447)
 
 ## Others
 
@@ -734,23 +734,23 @@ The repo has migrated to use ``main`` instead of ``master`` after this release.
 
 ## Overview
 
-This is a minor release that adds a few new functionalities, in particular a method to combine multiple ``EchoData`` objects, addresses a few bugs, improves packaging by removing pinning for dependencies, and improving the testing framework.
+This is a minor release that adds a few new functionalities, in particular a method to combine multiple `EchoData` objects, addresses a few bugs, improves packaging by removing pinning for dependencies, and improving the testing framework.
 
 ## New features
 
 - Add a new method to combine multiple EchoData objects (#383, #414, #422, #425 )
 
-  - Potential time reversal problems in time coordinates (e.g., ``ping_time``, ``location_time``) are checked and corrected as part of the combine function
-  - The original timestamps are stored in the ``Provenance`` group
+  - Potential time reversal problems in time coordinates (e.g., `ping_time`, `location_time`) are checked and corrected as part of the combine function
+  - The original timestamps are stored in the `Provenance` group
 
-- Add a new method ``compute_range`` for ``EchoData`` object (#400)
+- Add a new method `compute_range` for `EchoData` object (#400)
 - Allow flexible extensions for AZFP files in the form ".XXY" where XX is a number and Y is a letter (#428)
 
 ## Bug fixes
 
 - Fix the bug/logic problems that prevented calibrating data in EK80 files that contains coexisting BB and CW data (#400)
-- Fix the bug that prevented using the latest version of ``fsspec``  (#401)
-- Fix the bug that placed ``echosounder_raw_transmit_samples_i/q`` as the first ping in ``echosounder_raw_samples_i/q`` as they should be separate variables (#427)
+- Fix the bug that prevented using the latest version of `fsspec`  (#401)
+- Fix the bug that placed `echosounder_raw_transmit_samples_i/q` as the first ping in `echosounder_raw_samples_i/q` as they should be separate variables (#427)
 
 ## Improvements
 
@@ -772,15 +772,15 @@ This is a minor release that addresses issues related to time encoding for data 
 
 ## Bug fixes and improvements
 
-- Fixed the ``location_time`` encoding in the ``Platform`` group for latitude and longitude data variables (#393)
-- Fixed the ``location_time`` encoding in the ``Platform/NMEA`` group (#395)
-- Updated ``EchoData`` repr to show ``Platform/NMEA`` (#395, #396)
+- Fixed the `location_time` encoding in the `Platform` group for latitude and longitude data variables (#393)
+- Fixed the `location_time` encoding in the `Platform/NMEA` group (#395)
+- Updated `EchoData` repr to show `Platform/NMEA` (#395, #396)
 - Improved AD2CP data parsing and conversion (#388)
 
    - Cleaned up organization of data from different sampling modes and their corresponding time coordinates
    - Fixed parsing issues that generated spikes in parsed echosounder mode amplitude data
-   - Removed the ``Beam_complex`` group and put raw IQ samples in the ``Vendor`` group per convention requirements
-   - Populated the ``Sonar`` group with AD2CP information
+   - Removed the `Beam_complex` group and put raw IQ samples in the `Vendor` group per convention requirements
+   - Populated the `Sonar` group with AD2CP information
 
 
 # v0.5.1 (2021 Jun 16)
@@ -793,14 +793,14 @@ and improves code maintenance and testing procedures.
 
 ## New features
 
-- Added experimental functions to detect and correct ``ping_time`` reversals.
+- Added experimental functions to detect and correct `ping_time` reversals.
   See `qc` subpackage (#297)
 
 
 ## Updates and bug fixes
 
 - Fixed ADCP encoding issues (#361)
-- Updated ``SetGroupsBase`` to use
+- Updated `SetGroupsBase` to use
   [ABC (Abstract Base Classes) Interface](https://docs.python.org/3/library/abc.html) (#366)
 - Whole code-base linted for pep8 (#317)
 - Removed old test data from the repository (#369)
@@ -832,15 +832,15 @@ This major release includes:
 
 The existing API for converting files from raw instrument formats to a standardized format, and for calibrating data and performing operations such as binned averages and noise removal has been updated.
 
-The new API uses a new ``EchoData`` object to encapsulate all data and metadata related to/parsed from a raw instrument data file. Beyond the calibration of backscatter quantities, other processing functions follow a consistent form to take an xarray Dataset as input argument and returns another xarray Dataset as output.
+The new API uses a new `EchoData` object to encapsulate all data and metadata related to/parsed from a raw instrument data file. Beyond the calibration of backscatter quantities, other processing functions follow a consistent form to take an xarray Dataset as input argument and returns another xarray Dataset as output.
 
 The major changes include:
 
-- change from an object-oriented method calls to functional calls for file conversion (using the new ``convert`` subpackage), and deprecate the previous ``Convert`` class for handling file parsing and conversion
-- deprecate the previous ``Process`` class, which use object-oriented method calls for performing both calibration and data processing
-- separate out calibration functions to a new ``calibrate`` subpackage
-- separate out noise removal and data reduction functions to a new ``preprocess`` subpackage
-- create a new ``EchoData`` object class that encapsulates all raw data and metadata from instrument data files, regardless of whether the data is being parsed directly from the raw binary instrument files (returned by the new function ``open_raw``) or being read from an already converted file (returned by the new function ``open_converted``)
+- change from an object-oriented method calls to functional calls for file conversion (using the new `convert` subpackage), and deprecate the previous `Convert` class for handling file parsing and conversion
+- deprecate the previous `Process` class, which use object-oriented method calls for performing both calibration and data processing
+- separate out calibration functions to a new `calibrate` subpackage
+- separate out noise removal and data reduction functions to a new `preprocess` subpackage
+- create a new `EchoData` object class that encapsulates all raw data and metadata from instrument data files, regardless of whether the data is being parsed directly from the raw binary instrument files (returned by the new function `open_raw`) or being read from an already converted file (returned by the new function `open_converted`)
 
 
 ## Subpackage and class restructuring
@@ -848,16 +848,16 @@ The major changes include:
 The subpackages and classes were restructured to improve modularity that will help will future expansion and maintenance. The major restructuring includes:
 ("SONAR" below is used to indicate the sonar model, such as EK60, EK80 or AZFP)
 
-- consolidate overlapping EK60/EK80 components, deprecate the previous ``Convert`` classes that handled file parsing and serialization, and revise new ``ParseSONAR`` and ``SetGroupsSONAR`` classes for file parsing and serialization
-- consolidate all calibration-related components to a new ``calibrate`` submodule, which uses ``CalibrateSONAR`` classes under the hood
-- consolidate all preprocessing functions into a a new ``preprocess`` submodule, which will be later expanded to include other functions with similar use in a workflow
+- consolidate overlapping EK60/EK80 components, deprecate the previous `Convert` classes that handled file parsing and serialization, and revise new `ParseSONAR` and `SetGroupsSONAR` classes for file parsing and serialization
+- consolidate all calibration-related components to a new `calibrate` submodule, which uses `CalibrateSONAR` classes under the hood
+- consolidate all preprocessing functions into a a new `preprocess` submodule, which will be later expanded to include other functions with similar use in a workflow
 
 
 ## CI overhaul and improvements
 
 - Added github workflows for testing, building test docker images, and publishing directly to PyPI
 - Deprecated usage of Travis CI
-- Test run is now selective on Github, to run tests only on changed/added files. Or run all locally with ``run-test.py`` script. (#280, #302)
+- Test run is now selective on Github, to run tests only on changed/added files. Or run all locally with `run-test.py` script. (#280, #302)
 
 
 ## Documentation reorganization and updates
@@ -873,15 +873,15 @@ The subpackages and classes were restructured to improve modularity that will he
 - Add interfacing capability to read from and write to cloud object storage directly. (#216, #240)
 - Allow environmental and calibration parameters to be optionally used in calibration in place of the values stored in data file
 - Mean volume backscattering strength (MVBS) can now be computed based on actual time interval (specified in seconds) and range (specified in meters) (#54)
-- Add NMEA message type as a data variable in the ``Platform`` group (#232), which allows users to freely select the suitable ones depending on use
+- Add NMEA message type as a data variable in the `Platform` group (#232), which allows users to freely select the suitable ones depending on use
 - Add support to convert ``.ad2cp`` files generated by Nortek's Signature series ADCP (#326)
 
 
 ## Bug fixes
 
-- Fix EK80 config XML parsing problem for files containing either ``PulseDuration`` or ``PulseLength`` (#305)
+- Fix EK80 config XML parsing problem for files containing either `PulseDuration` or `PulseLength` (#305)
 - Fix time encoding discrepancy in AZFP conversion (#328)
-- Fix problematic automatic encoding of AZFP frequency (previously as ``int``) to ``float64`` (#309)
+- Fix problematic automatic encoding of AZFP frequency (previously as `int`) to `float64` (#309)
 - Overhaul EK80 pulse compressed calibration (current implementation remaining in beta, see #308)
 
 

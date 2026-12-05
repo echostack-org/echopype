@@ -41,7 +41,7 @@ def bottom_blackwell(
          intersecting the angle mask.
 
      6) Bottom pick: for each ping, take the shallowest range of the kept patch and
-         subtract an `offset` (m) to place the bottom line slightly above it.
+         subtract an ``offset`` (m) to place the bottom line slightly above it.
 
      Parameters
      ----------

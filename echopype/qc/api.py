@@ -38,7 +38,7 @@ def coerce_increasing_time(
 ) -> None:
     """
     Coerce a time coordinate so that it always flows forward. If coercion
-    is necessary, the input `ds` will be directly modified.
+    is necessary, the input ``ds`` will be directly modified.
 
     Parameters
     ----------
@@ -98,7 +98,7 @@ def check_and_correct_reversed_time(
     Makes sure that the time coordinate ``time_str`` in
     ``combined_group`` is in the correct order and corrects
     it, if it is not. If coercion is necessary, the input
-    `combined_group` will be directly modified.
+    ``combined_group`` will be directly modified.
 
     Parameters
     ----------

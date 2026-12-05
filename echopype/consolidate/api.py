@@ -254,7 +254,7 @@ def add_location(
 
     This function interpolates the location from the Platform group in the original data file
     based on the time when the latitude/longitude data are recorded and the time the acoustic
-    data are recorded (`ping_time`).
+    data are recorded (``ping_time``).
 
     Parameters
     ----------
@@ -266,7 +266,7 @@ def add_location(
         object holding the raw data
     datagram_type : Optional[str], default None
         Datagram type to use for latitude and longitude.
-        If `None` (default), latitude and longitude derived
+        If ``None`` (default), latitude and longitude derived
         from NMEA datagrams will be used.
         Can be `"MRU1"` or `"IDX"`.
         Can only be used for data for EK sonar models.

@@ -316,18 +316,18 @@ def apply_mask(
     Applies the provided mask(s) to the Sv variable ``var_name``
     in the provided Dataset ``source_ds``.
 
-    The code allows for these 3 cases of `source_ds` and `mask` dimensions:
+    The code allows for these 3 cases of ``source_ds`` and ``mask`` dimensions:
 
-    1) No channel in both `source_ds` and `mask`,
-    but they have matching `ping_time` and
-    `depth` (or `range_sample`) dimensions.
-    2) `source_ds` and `mask` both have matching `channel`,
-    `ping_time`, and `depth` (or `range_sample`) dimensions.
-    3) `source_ds` has the channel dimension and `mask` doesn't,
+    1) No channel in both ``source_ds`` and ``mask``,
+    but they have matching ``ping_time`` and
+    ``depth`` (or ``range_sample``) dimensions.
+    2) ``source_ds`` and ``mask`` both have matching ``channel``,
+    ``ping_time``, and ``depth`` (or ``range_sample``) dimensions.
+    3) ``source_ds`` has the channel dimension and ``mask`` doesn't,
     but they have matching
-    `ping_time` and `depth` (or `range_sample`) dimensions.
+    ``ping_time`` and ``depth`` (or ``range_sample``) dimensions.
 
-    If a user only wants to apply masks to a subset of the channels in `source_ds`,
+    If a user only wants to apply masks to a subset of the channels in ``source_ds``,
     they could put 1s to allow all data entries in the other channels.
 
     Parameters
@@ -723,7 +723,7 @@ def regrid_mask(
     range_var_max: str, default None
         Maximum value of the range variable. If this value is known, it is recommended
         to provide it as an input as it makes the underlying computation more efficient
-        (by skipping a `max` computation and keeping the data lazily-loaded).
+        (by skipping a ``max`` computation and keeping the data lazily-loaded).
     **flox_kwargs
         Additional keyword arguments to be passed
         to flox reduction function.

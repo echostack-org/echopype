@@ -158,7 +158,7 @@ def check_eds(echodata_list: List[EchoData]) -> Tuple[str, List[str]]:
     Parameters
     ----------
     echodata_list: list of EchoData object
-        The list of `EchoData` objects to be combined.
+        The list of ``EchoData`` objects to be combined.
 
     Returns
     -------

@@ -359,7 +359,7 @@ def _beam_groups_to_convention(ed_obj, set_grp_cls):
     For beam groups containing the ``quadrant``,
     changes the ``quadrant`` dimension to ``beam``
     with string values starting at 1 and sets its attributes
-    before adding the `beam` and `ping_time` dimensions.
+    before adding the ``beam`` and ``ping_time`` dimensions.
 
     Parameters
     ----------
@@ -662,13 +662,13 @@ def _rearrange_azfp_attrs_vars(ed_obj, sensor):
     """
     Makes alterations to AZFP variables. Specifically,
     variables in ``Beam_group1``.
-    1. Moves ``tilt_x/y(ping_time)`` to the `Platform` group.
+    1. Moves ``tilt_x/y(ping_time)`` to the ``Platform`` group.
     2. Moves ``temperature_counts(ping_time)``,
     ``tilt_x/y_count(ping_time)``, ``DS(channel)``, ``EL(channel)``,
     ``TVR(channel)``, ``VTX(channel)``, ``Sv_offset(channel)``,
     ``number_of_samples_digitized_per_pings(channel)``,
     ``number_of_digitized_samples_averaged_per_pings(channel)``
-    to the `Vendor` group:
+    to the ``Vendor`` group:
     3. Removes the variable `cos_tilt_mag(ping_time)`
     4. Moves the following attributes to the ``Vendor`` group:
     ``tilt_X_a/b/c/d``, ``tilt_Y_a/b/c/d``,
@@ -1055,7 +1055,7 @@ def convert_v05x_to_v06x(echodata_obj):
     0.6.x. Specifically, the following items are completed:
 
     1. Rename the coordinate ``range_bin`` to ``range_sample``
-    2. Add attributes to `frequency` dimension throughout
+    2. Add attributes to ``frequency`` dimension throughout
     all sensors.
     3. Map ``Beam`` to ``Sonar/Beam_group1``
     4. Map ``Beam_power`` to ``Sonar/Beam_group2``
@@ -1074,19 +1074,19 @@ def convert_v05x_to_v06x(echodata_obj):
     needs it.
     11. Move ``transducer_offset_x/y/z`` from beam groups
     to the ``Platform`` group (for EK60 and EK80 only).
-    12. Add variables to the `Platform` group and rename
+    12. Add variables to the ``Platform`` group and rename
     ``heave`` to ``vertical_offset`` (if necessary).
     13. Add variables and coordinate to the ``Environment``
     group for EK80 only.
     14. Move AZFP attributes and variables from ``Beam_group1``
     to the ``Vendor`` and ``Platform`` groups. Additionally,
     remove the variable ``cos_tilt_mag``, if it exists.
-    15. Make the names of the time coordinates in the `Platform`
-    and `Environment` groups consistent and add new the attribute
+    15. Make the names of the time coordinates in the ``Platform``
+    and ``Environment`` groups consistent and add new the attribute
     comment to these time coordinates.
     16. Make the attribute ``src_filenames`` into the
     variable ``source_filenames`` in the ``Provenance`` group.
-    17. Rename the `Vendor` group to `Vendor_specific` for all
+    17. Rename the ``Vendor`` group to ``Vendor_specific`` for all
     sonar sensors.
     18. Change the attribute ``valid_range`` of variables in
     the ``Platform`` group into a string, if it is a numpy array.
