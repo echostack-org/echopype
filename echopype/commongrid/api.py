@@ -71,7 +71,7 @@ def compute_MVBS(
         for more details.
     reindex: bool, default False
         If False, reindex after the blockwise stage. If True, reindex at the blockwise stage.
-        Generally, `reindex=False` results in less memory at the cost of computation speed.
+        Generally, ``reindex=False`` results in less memory at the cost of computation speed.
         Can only be used when method='map-reduce'.
         See flox `documentation <https://flox.readthedocs.io/en/latest/implementation.html>`_
         for more details.
@@ -472,8 +472,8 @@ def resample_to_geometry(
         ``ping_time`` is assumed identical across all input channels
         and preserved throughout the resampling process.
         The resulting target geometry, whether specified using
-        `target_channel`` or ``target_grid``, can be retrieved with
-        `target_grid = regridded_ds["echo_range"]`.
+        ``target_channel`` or ``target_grid``, can be retrieved with
+        ``target_grid = regridded_ds["echo_range"]``.
     """
 
     if target_variable not in ds_Sv:

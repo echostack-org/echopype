@@ -86,7 +86,7 @@ def exist_reversed_time(ds, time_name):
 
     Returns
     -------
-    `True` if at least one time reversal is found, `False` otherwise.
+    ``True`` if at least one time reversal is found, ``False`` otherwise.
     """
     return (np.diff(ds[time_name]) < np.timedelta64(0, "ns")).any()
 

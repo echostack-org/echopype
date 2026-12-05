@@ -669,7 +669,7 @@ def _rearrange_azfp_attrs_vars(ed_obj, sensor):
     ``number_of_samples_digitized_per_pings(channel)``,
     ``number_of_digitized_samples_averaged_per_pings(channel)``
     to the ``Vendor`` group:
-    3. Removes the variable `cos_tilt_mag(ping_time)`
+    3. Removes the variable ``cos_tilt_mag(ping_time)``
     4. Moves the following attributes to the ``Vendor`` group:
     ``tilt_X_a/b/c/d``, ``tilt_Y_a/b/c/d``,
     ``temperature_ka/kb/kc/A/B/C``, ``number_of_frequency``,
@@ -948,7 +948,7 @@ def _add_source_filenames_var(ed_obj):
 
 def _rename_vendor_group(ed_obj):
     """
-    Renames the `Vendor` group to `Vendor_specific` for all
+    Renames the ``Vendor`` group to ``Vendor_specific`` for all
     sonar sensors.
 
     Parameters

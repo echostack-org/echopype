@@ -344,7 +344,7 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
 
     The returned xr.Dataset will contain the variable ``water_level`` from the
     EchoData object provided, if it exists. If ``water_level`` is not returned,
-    it must be set using `EchoData.update_platform()`.
+    it must be set using ``EchoData.update_platform()``.
     """
     return _compute_cal(cal_type="Sv", echodata=echodata, **kwargs)
 

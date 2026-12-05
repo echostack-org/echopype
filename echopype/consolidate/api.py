@@ -268,7 +268,7 @@ def add_location(
         Datagram type to use for latitude and longitude.
         If ``None`` (default), latitude and longitude derived
         from NMEA datagrams will be used.
-        Can be `"MRU1"` or `"IDX"`.
+        Can be ``"MRU1"`` or ``"IDX"``.
         Can only be used for data for EK sonar models.
     nmea_sentence : Optional[str], default None
         NMEA sentence to select a subset of location data.
