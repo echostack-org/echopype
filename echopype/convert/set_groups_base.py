@@ -136,26 +136,30 @@ class SetGroupsBase(abc.ABC):
             return time_val
 
     def set_nmea(self) -> xr.Dataset:
-        """Set the Platform/NMEA group."""
-        # Save nan if nmea data is not encoded in the raw file
-        if len(self.parser_obj.nmea["nmea_string"]) != 0:
+        """Set the Platform/NMEA group, with missing values when no NMEA data is available."""
+        nmea = getattr(self.parser_obj, "nmea", None)
+        if nmea is None:
+            time = np.array(["NaT"], dtype="datetime64[ns]")
+            raw_nmea = [np.nan]
+        elif len(nmea["nmea_string"]) != 0:
             # Convert np.datetime64 numbers to nanoseconds since 1970-01-01 00:00:00Z
             # due to xarray.to_netcdf() error on encoding np.datetime64 objects directly
             # print(np.array(self.parser_obj.nmea["timestamp"])[idx_loc].shape)
             time, _, _ = xr.coding.times.encode_cf_datetime(
-                self.parser_obj.nmea["timestamp"],
+                nmea["timestamp"],
                 **{
                     "units": DEFAULT_TIME_ENCODING["units"],
                     "calendar": DEFAULT_TIME_ENCODING["calendar"],
                 },
             )
-            raw_nmea = self.parser_obj.nmea["nmea_string"]
+            raw_nmea = nmea["nmea_string"]
         else:
             time = [np.nan]
             raw_nmea = [np.nan]
 
-        # Handle potential nan timestamp for time
-        time = self._nan_timestamp_handler(time)
+        # Only NMEA-capable parsers can supply a fallback timestamp.
+        if nmea is not None:
+            time = self._nan_timestamp_handler(time)
 
         ds = xr.Dataset(
             {

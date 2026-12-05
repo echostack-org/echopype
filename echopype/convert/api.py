@@ -543,8 +543,7 @@ def open_raw(
         )
     tree_dict["Environment"] = setgrouper.set_env()
     tree_dict["Platform"] = setgrouper.set_platform()
-    if model_family in ["Ex60", "Ex80"]:
-        tree_dict["Platform/NMEA"] = setgrouper.set_nmea()
+    tree_dict["Platform/NMEA"] = setgrouper.set_nmea()
     tree_dict["Provenance"] = setgrouper.set_provenance()
     # Allocate a tree_dict entry for Sonar? Otherwise, a DataTree error occurs
     tree_dict["Sonar"] = None
