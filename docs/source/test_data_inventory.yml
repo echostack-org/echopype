@@ -214,19 +214,6 @@ legacy_datatree.zip:
   references: []
   notes: null
   files: []
-ts_spectrum_example_data.zip:
-  documented_checksum: sha256:dae603937d05d0d0a5dd41c90b9eafa3c540c95e0f6b298ceeddc7f23d163f4b
-  instrument: null
-  description: null
-  source: null
-  contributor: null
-  references:
-  - Andersen, L. N., et al. (2024). Quantitative processing of broadband data as implemented in a scientific split-beam echosounder.
-    Methods in Ecology and Evolution, 15(2), 317–328. https://doi.org/10.1111/2041-210X.14261
-  notes: This pre-release is intended for staging new files in the release assets for an upcoming release.
-  files:
-  - IMR-D20211215-T143432-TSf.raw
-  - crimac_tsf_reference_outputs.npz
 resample_to_geometry_example_data.zip:
   documented_checksum: sha256:1a45e3ac31ef16d742b16155dc4b7f62511abd8d25547f55fcd9146446f60d07
   instrument: null
