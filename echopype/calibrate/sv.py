@@ -1,15 +1,16 @@
+"""Volume backscattering strength (Sv) calibration equations.
+
+Adapted from the original Echopype calibration methods in
+calibrate_ek.py and calibrate_azfp.py.
+"""
+
 import numpy as np
 
 
 def _sv_simrad_power(
     beam, cal_params, env_params, wavelength, tau_effective, spreading_loss, absorption_loss
 ):
-    """Apply the EK60/EK80 power-sample Sv equation.
-
-    Spreading and absorption losses use the TVG-modified range. The
-    equivalent two-way beam angle and Sa correction are in dB; tau_effective
-    is the effective pulse duration in seconds.
-    """
+    """Calibrate power data from EK60 and EK80 to obtain Sv."""
     # Calc gain
     CSv = (
         10 * np.log10(beam["transmit_power"])
@@ -40,11 +41,11 @@ def _sv_simrad_complex(
     tau_effective,
     psifc,
 ):
-    """Apply the EK80 complex-sample Sv equation.
+    """Calibrate complex data from EK80 to obtain Sv.
 
-    Received power is linear (W), gain and equivalent beam angle are in dB.
-    The caller applies the CW-specific Sa correction. For Sv(f), the caller
-    supplies range-compensated spectral power and zero spreading loss.
+    Received power is in W, gain and equivalent beam angle are in dB.
+    The CW-specific Sa correction is applied separately.
+    For Sv(f), use range-compensated spectral power and zero spreading loss.
     """
     out = (
         10 * np.log10(prx)
@@ -59,10 +60,9 @@ def _sv_simrad_complex(
 
 
 def _sv_asl_power(EL, SL, spreading_loss, absorption_loss, env_params, beam, cal_params):
-    """Apply the AZFP Sv equation (GU-100-AZFP-01-R50 manual, Appendix G).
+    """Calibrate AZFP power data to obtain Sv.
 
-    Equation (9), with the frequency/pulse-dependent Sv_offset correction
-    documented on pp. 90–91 of the manual.
+    Based on Appendix G of the GU-100-AZFP-01-R50 Operator's Manual.
     """
     # eq.(9)
     out = (

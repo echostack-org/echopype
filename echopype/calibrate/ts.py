@@ -62,6 +62,7 @@ def _compute_TS_from_Sp(
         return _with_target_frequency(result, source_Sp)
 
     target_dsets = []
+    target_positions = []
 
     for channel in np.unique(point_locations["channel"].values):
         targets_channel = point_locations.where(
@@ -136,11 +137,13 @@ def _compute_TS_from_Sp(
         )
 
         target_dsets.append(targets_channel)
+        target_positions.extend(np.flatnonzero(point_locations["channel"].values == channel))
 
+    # Restore the input target order after processing by channel.
     result = xr.concat(
         target_dsets,
         dim=target_dim,
-    )
+    ).isel(single_target=np.argsort(target_positions))
 
     result["uncompensated_TS"].attrs = {
         "long_name": ("Calculated target strength (re 1 m2) uncompensated for off-axis angle"),

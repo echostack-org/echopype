@@ -127,7 +127,7 @@ def test_ek80_cw_single_targets_echoview(test_path):
     assert len(matched) / len(actual) >= 0.98  # Precision
     assert len(matched) / len(reference) >= 0.99  # Recall
 
-    # RMSE limits are slightly above the measured baseline, not exact float equality.
+    # Compare matched target characteristics against Echoview
     for ep_name, ev_name, limit in [
         ("target_range", "Target_range", 0.005),
         ("TS_comp", "TS_comp", 0.01),

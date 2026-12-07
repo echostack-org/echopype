@@ -1,9 +1,16 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 import xarray as xr
 
-from echopype.calibrate import compute_TS_spectrum
+from echopype.calibrate import _processing, compute_TS_spectrum
+from echopype.calibrate._preparation import _get_beam_compensated_gain
+from echopype.calibrate.sp_spectrum import _compute_sp_spectrum_calibrated
+from echopype.calibrate.ts_spectrum import _normalize_spectral_targets
+from echopype.signal_processing.power import _compute_complex_power
 from echopype.signal_processing.spectral import _get_frequency_grid
+from echopype.utils.uwa import calc_absorption
 
 
 @pytest.fixture
@@ -78,8 +85,6 @@ def test_ts_spectrum_rejects_channel_target_id_dimensions(sp_spectrum):
 
 
 def test_spectral_targets_require_single_target_dimension():
-    from echopype.calibrate.ts_spectrum import _normalize_spectral_targets
-
     points = xr.Dataset({"target_range": ("target_id", [4.0])})
     with pytest.raises(ValueError, match="single_target"):
         _normalize_spectral_targets(points)
@@ -88,21 +93,13 @@ def test_spectral_targets_require_single_target_dimension():
 @pytest.mark.parametrize("varying_grid", [False, True])
 def test_sp_spectrum_retains_compensation_for_supported_targets(varying_grid):
     """Compare separate beam compensation with direct compensated gain."""
-    from types import SimpleNamespace
-
-    from echopype.calibrate import _processing
-    from echopype.calibrate._preparation import _get_beam_compensated_gain
-    from echopype.calibrate.sp_spectrum import _compute_sp_spectrum_calibrated
-    from echopype.signal_processing.power import _compute_complex_power
-    from echopype.utils.uwa import calc_absorption
-
     channels = ["split", "single", "other_geometry"]
     ping_time = np.array(["2021-12-15"], dtype="datetime64[ns]")
     ranges = np.arange(1.0, 8.0)
     echo = np.array([0.05, 0.05, 0.2, 1.0, 0.3, 0.05, 0.01])
     sector_phase = np.array([0.0, 0.15, 0.4, 0.25])
     samples = echo[:, None] * np.exp(1j * sector_phase)
-    data = np.stack([samples, samples.copy(), samples])[:, None, :, :]
+    data = np.stack([samples, samples, samples])[:, None, :, :]
     data[1, :, :, 1:] = np.nan
     pc = xr.DataArray(
         data,
@@ -169,14 +166,16 @@ def test_sp_spectrum_retains_compensation_for_supported_targets(varying_grid):
             "ping_time": ("single_target", np.repeat(ping_time, 3)),
         },
     )
+    matched_filter = dict.fromkeys(channels, np.ones(1))
+
     with pytest.raises(ValueError, match="NFFT must be at least the target echo length"):
         _processing._cal_complex_samples_target_spectrum(
-            state, pc, dict.fromkeys(channels, np.ones(1)), points, NFFT=2
+            state, pc, matched_filter, points, NFFT=2
         )
     sp = _processing._cal_complex_samples_target_spectrum(
         state,
         pc,
-        dict.fromkeys(channels, np.ones(1)),
+        matched_filter,
         points,
         NFFT=8,
     )
@@ -233,7 +232,7 @@ def test_sp_spectrum_retains_compensation_for_supported_targets(varying_grid):
     invalid["target_range_max"][1] = 101.0
     with pytest.warns(UserWarning, match="Skipping target 1: No samples found"):
         partial = _processing._cal_complex_samples_target_spectrum(
-            state, pc, dict.fromkeys(channels, np.ones(1)), invalid, NFFT=8
+            state, pc, matched_filter, invalid, NFFT=8
         )
     np.testing.assert_array_equal(partial.single_target, [0, 2])
 

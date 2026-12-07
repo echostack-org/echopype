@@ -74,7 +74,8 @@ def test_complex_calibration_matches_reference_equations(waveform_mode, cal_type
             "beamwidth_athwartship": 7.0,
         },
     )
-    out = _processing._cal_complex_samples(state, cal_type)
+    range_mode = "geometric" if cal_type == "Sp" or waveform_mode == "FM" else "corrected"
+    out = _processing._cal_complex_samples(state, cal_type, range_mode=range_mode)
 
     # Independent reference from main's CalibrateEK80._cal_complex_samples.
     # WBT TVG range = geometric range - c * transmitted pulse duration / 4.

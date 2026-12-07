@@ -1,12 +1,14 @@
+"""Point scattering strength (Sp) calibration equations.
+
+Adapted from the original Echopype calibration methods in
+calibrate_ek.py and calibrate_azfp.py, where Sp was referred to as TS.
+"""
+
 import numpy as np
 
 
 def _sp_simrad_power(beam, cal_params, wavelength, spreading_loss, absorption_loss):
-    """Apply the EK60/EK80 power-sample Sp equation.
-
-    The result is uncompensated point scattering strength; target-level beam
-    compensation is performed separately. Both losses use TVG-modified range.
-    """
+    """Calibrate power data from EK60 and EK80 to obtain Sp."""
     # Calc gain
     CSp = (
         10 * np.log10(beam["transmit_power"])
@@ -20,12 +22,7 @@ def _sp_simrad_power(beam, cal_params, wavelength, spreading_loss, absorption_lo
 
 
 def _sp_simrad_complex(prx, spreading_loss, absorption_loss, wavelength, transmit_power, gain):
-    """Apply the EK80 complex-sample Sp equation.
-
-    Received power is linear (W), gain is in dB, and the spreading and
-    absorption losses use the selected TVG range. No target beam compensation
-    is applied here.
-    """
+    """Calibrate complex data from EK80 to obtain Sp."""
     out = (
         10 * np.log10(prx)
         + 2 * spreading_loss
@@ -37,11 +34,10 @@ def _sp_simrad_complex(prx, spreading_loss, absorption_loss, wavelength, transmi
 
 
 def _sp_asl_power(EL, SL, spreading_loss, absorption_loss):
-    """Apply the AZFP point-scattering equation.
+    """Calibrate AZFP power data to obtain Sp.
 
-    GU-100-AZFP-01-R50 Operator's Manual, Appendix G, Eq. (10), called TS
-    in the manual. Sp and Sv use different AZFP range calculations.
+    Based on Appendix G of the GU-100-AZFP-01-R50 Operator's Manual.
     """
-    # eq.(10), called TS in the AZFP manual
+    # eq.(10)
     out = EL - SL + 2 * spreading_loss + absorption_loss
     return out

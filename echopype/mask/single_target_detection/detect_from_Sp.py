@@ -93,7 +93,7 @@ def _plike_from_sp(
     alpha_db_m: xr.DataArray,
 ) -> xr.DataArray:
     r = xr.where(r_m > 0, r_m, np.nan)
-    return sp_db - 40.0 * xr.apply_ufunc(np.log10, r) - 2.0 * alpha_db_m * r_m
+    return sp_db - 40.0 * np.log10(r) - 2.0 * alpha_db_m * r_m
 
 
 def _local_max_first_plateau(plike_mat: xr.DataArray) -> xr.DataArray:
@@ -101,33 +101,18 @@ def _local_max_first_plateau(plike_mat: xr.DataArray) -> xr.DataArray:
     nxt = plike_mat.shift(range_sample=-1)
 
     peak = (plike_mat > prev) & (plike_mat >= nxt)
-    peak = peak & xr.apply_ufunc(np.isfinite, prev)
-    peak = peak & xr.apply_ufunc(np.isfinite, nxt)
-    peak = peak & xr.apply_ufunc(np.isfinite, plike_mat)
-
-    return peak
+    return peak & np.isfinite(prev) & np.isfinite(nxt) & np.isfinite(plike_mat)
 
 
 def _effective_pulse_length_samples(ds_sp: xr.Dataset) -> np.ndarray:
     """Return the effective pulse duration in samples for each ping (tau / dt)."""
     tau = ds_sp["tau_effective"]
     dt = ds_sp["sample_interval"]
-
-    if tau.ndim == 0:
-        tau_vec = np.full(ds_sp.sizes["ping_time"], float(tau.data), dtype=float)
-    elif tau.ndim == 1 and tau.dims == ("ping_time",):
-        tau_vec = tau.data.astype(float)
-    else:
-        tau_vec = tau.isel(range_sample=0).data.astype(float)
-
-    if dt.ndim == 0:
-        dt_vec = np.full(ds_sp.sizes["ping_time"], float(dt.data), dtype=float)
-    elif dt.ndim == 1 and dt.dims == ("ping_time",):
-        dt_vec = dt.data.astype(float)
-    else:
-        dt_vec = dt.isel(range_sample=0).data.astype(float)
-
-    return tau_vec / dt_vec
+    if "range_sample" in tau.dims:
+        tau = tau.isel(range_sample=0, drop=True)
+    if "range_sample" in dt.dims:
+        dt = dt.isel(range_sample=0, drop=True)
+    return (tau.astype(float) / dt.astype(float)).broadcast_like(ds_sp["ping_time"]).data
 
 
 def _envelope_bounds_1d(
@@ -283,16 +268,16 @@ def _detect_candidates(
             ):
                 continue
 
-            angle_minor_sd_deg = angle_major_sd_deg = np.nan
+            athwartship_sd_deg = alongship_sd_deg = np.nan
             if angles:
                 # Missing peak angles cannot support split-beam target detection.
                 if not (np.isfinite(ali[p]) and np.isfinite(athi[p])):
                     continue
-                angle_minor_sd_deg = float(np.nanstd(athi[iinf : isup + 1]))
-                angle_major_sd_deg = float(np.nanstd(ali[iinf : isup + 1]))
-                if angle_minor_sd_deg > max_athwartship_angle_sd_deg:
+                athwartship_sd_deg = float(np.nanstd(athi[iinf : isup + 1]))
+                alongship_sd_deg = float(np.nanstd(ali[iinf : isup + 1]))
+                if athwartship_sd_deg > max_athwartship_angle_sd_deg:
                     continue
-                if angle_major_sd_deg > max_alongship_angle_sd_deg:
+                if alongship_sd_deg > max_alongship_angle_sd_deg:
                     continue
 
             target_range = range_np[it, p]
@@ -309,8 +294,8 @@ def _detect_candidates(
                 plike_peak=plike_peak,
                 single_target_range=target_range,
                 beam_comp_db=beam_comp_np[it, p] if angles else np.nan,
-                single_target_athwartship_angle_sd=angle_minor_sd_deg,
-                single_target_alongship_angle_sd=angle_major_sd_deg,
+                single_target_athwartship_angle_sd=athwartship_sd_deg,
+                single_target_alongship_angle_sd=alongship_sd_deg,
             )
 
             # Screen in peak order, retaining the stronger reconstructed peak

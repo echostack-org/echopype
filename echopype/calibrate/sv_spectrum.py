@@ -3,7 +3,8 @@
 Based on Andersen et al. (2024), Eqs. (31)-(37).
 https://doi.org/10.1111/2041-210X.14261
 
-Follows the CRIMAC reference implementation:
+Adapted from defHanningWindow(), calcDFTforSv() and related
+functions in CRIMAC's Core/Calculation.py:
 https://github.com/CRIMAC-WP4-Machine-learning/CRIMAC-Raw-To-Svf-TSf
 """
 

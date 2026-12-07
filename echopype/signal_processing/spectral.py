@@ -1,6 +1,14 @@
+"""Broadband spectral signal processing.
+
+Based on Andersen et al. (2024), https://doi.org/10.1111/2041-210X.14261
+and CRIMAC's Core/Calculation.py:
+https://github.com/CRIMAC-WP4-Machine-learning/CRIMAC-Raw-To-Svf-TSf
+"""
+
 import numpy as np
 
 from .power import _compute_complex_power
+from .pulse_compression import _normalized_autocorrelation
 
 
 def _align_autocorrelation(
@@ -70,15 +78,7 @@ def _get_autocorrelation(
 
     Equivalent to CRIMAC ``calcAutoCorrelation``.
     """
-    mf_auto = (
-        np.convolve(
-            matched_filter,
-            np.conj(matched_filter[::-1]),
-            mode="full",
-        )
-        / np.linalg.norm(matched_filter) ** 2
-    )
-
+    mf_auto = _normalized_autocorrelation(matched_filter)
     mf_auto_spectrum = np.fft.fft(mf_auto, n=n_window)
 
     return mf_auto, mf_auto_spectrum

@@ -153,6 +153,8 @@ def compute_Sv_spectrum(
         otherwise the next power of two satisfying both conditions.
         Output frequencies are native FFT bins within the transmit band, with
         spacing equal to the recorded sample rate divided by NFFT.
+        Shorter signals are zero-padded to NFFT, increasing frequency sampling
+        density but not spectral resolution.
 
     Returns
     -------
@@ -317,6 +319,8 @@ def compute_Sp_spectrum(echodata: EchoData, **kwargs) -> xr.Dataset:
         two if an explicit target gate is longer. An explicitly supplied NFFT
         must be at least the echo segment length. Output frequencies are native
         FFT bins in the transmit band, spaced by the recorded sample rate / NFFT.
+        Shorter signals are zero-padded to NFFT, increasing frequency sampling
+        density but not spectral resolution.
 
     fraction_before_point_location : float, default 0.25
         Fraction of the NFFT-length echo segment before the target location

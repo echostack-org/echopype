@@ -23,6 +23,11 @@ def _get_pulse_compressed_signal(
     return pc
 
 
+def _normalized_autocorrelation(replica: np.ndarray) -> np.ndarray:
+    """Compute transmit-replica autocorrelation normalized by its energy."""
+    return signal.convolve(replica, np.flip(np.conj(replica))) / np.linalg.norm(replica) ** 2
+
+
 def get_tau_effective(
     ytx_dict: Dict[str, np.array],
     fs_deci_dict: Dict[str, float],
@@ -48,7 +53,7 @@ def get_tau_effective(
     tau_effective = {}
     for ch, ytx in ytx_dict.items():
         if waveform_mode == "FM":
-            ytxa = signal.convolve(ytx, np.flip(np.conj(ytx))) / np.linalg.norm(ytx) ** 2
+            ytxa = _normalized_autocorrelation(ytx)
             ptxa = np.abs(ytxa) ** 2
         elif waveform_mode == "CW":
             ptxa = np.abs(ytx) ** 2  # energy of transmit signal

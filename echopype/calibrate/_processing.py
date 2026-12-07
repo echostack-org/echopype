@@ -16,11 +16,14 @@ from ..signal_processing.power import (
     _compute_complex_power,
     _compute_power_from_complex_signal,
 )
-from ..signal_processing.pulse_compression import _get_pulse_compressed_signal, get_tau_effective
+from ..signal_processing.pulse_compression import (
+    _get_pulse_compressed_signal,
+    _normalized_autocorrelation,
+    get_tau_effective,
+)
 from ..signal_processing.spectral import (
     _align_autocorrelation,
     _compute_ts_spectrum,
-    _get_autocorrelation,
     _get_frequency_grid,
 )
 from ._preparation import (
@@ -39,7 +42,7 @@ from .sv import _sv_asl_power, _sv_simrad_complex, _sv_simrad_power
 from .sv_spectrum import _cal_volume_spectrum
 
 
-def _add_pulse_metadata(self, out, cal_type, tau_effective):
+def _add_pulse_metadata(state, out, cal_type, tau_effective):
     # Add tau_effective to output for Sv and single-target detection from Sp
     if cal_type in ("Sv", "Sp"):
         out["tau_effective"] = tau_effective
@@ -53,28 +56,28 @@ def _add_pulse_metadata(self, out, cal_type, tau_effective):
             "Effective pulse length used for single-target detection. "
             "GPT uses transmit_duration_nominal."
         )
-        out["sample_interval"] = self.beam["sample_interval"]
-        out["beam_type"] = self.beam["beam_type"]
+        out["sample_interval"] = state.beam["sample_interval"]
+        out["beam_type"] = state.beam["beam_type"]
 
 
-def _get_tvg_range(self, range_mode: str) -> xr.DataArray:
+def _get_tvg_range(state, range_mode: str) -> xr.DataArray:
     """Select the range used for spreading and absorption compensation."""
     if range_mode == "corrected":
         tvg_range = range_mod_TVG_EK(
-            self.echodata.sonar_model,
-            self.beam,
-            self.vend,
-            self.range_meter,
-            self.env_params["sound_speed"],
+            state.echodata.sonar_model,
+            state.beam,
+            state.vend,
+            state.range_meter,
+            state.env_params["sound_speed"],
         )
     elif range_mode == "geometric":
-        tvg_range = self.range_meter
+        tvg_range = state.range_meter
     else:
         raise ValueError(f"Unsupported range_mode: {range_mode}")
     return tvg_range.where(tvg_range > 0, np.nan)
 
 
-def _cal_power_samples_simrad(self, cal_type: str, range_mode: str = "corrected") -> xr.Dataset:
+def _cal_power_samples_simrad(state, cal_type: str, range_mode: str) -> xr.Dataset:
     """Calibrate power data from EK60 and EK80.
 
     Parameters
@@ -91,64 +94,56 @@ def _cal_power_samples_simrad(self, cal_type: str, range_mode: str = "corrected"
         The calibrated dataset containing Sv or Sp
     """
     # Select source of backscatter data
-    beam = self.beam
-    vend = self.vend
+    beam = state.beam
+    vend = state.vend
 
     # Derived params
-    wavelength = self.env_params["sound_speed"] / self.beam["frequency_nominal"]  # wavelength
+    wavelength = state.env_params["sound_speed"] / state.beam["frequency_nominal"]  # wavelength
     # TVG and absorption compensation
-    absorption = self.env_params["sound_absorption"]
-    tvg_mod_range = _get_tvg_range(self, range_mode)
+    absorption = state.env_params["sound_absorption"]
+    tvg_mod_range = _get_tvg_range(state, range_mode)
 
     spreading_loss = 20 * np.log10(tvg_mod_range)
     absorption_loss = 2 * absorption * tvg_mod_range
 
-    if cal_type in ("Sv", "Sp"):
-        # Try to compute effective pulse length from transmit signal
-        # GPT channels are overwritten with nominal transmit duration below
-        try:
-            # Get transmit signal
-            tx_coeff = get_filter_coeff(vend)
-            fs = self.cal_params["receiver_sampling_frequency"]
-            tx, tx_time = get_transmit_signal(beam, tx_coeff, self.waveform_mode, fs)
+    # GPT uses the nominal transmit duration.
+    nominal_duration = beam["transmit_duration_nominal"].isel(ping_time=0)
 
-            tau_effective = get_tau_effective(
-                ytx_dict=tx,
-                fs_deci_dict={k: 1 / np.diff(v[:2]) for (k, v) in tx_time.items()},
-                waveform_mode=self.waveform_mode,
-                channel=beam["channel"],
-                ping_time=beam["ping_time"],
-            )
-        except Exception as e:
-            warnings.warn(
-                "Could not compute tau_effective from transmit signal in power encoding mode; "
-                f"falling back to transmit_duration_nominal. Error: {e!r}",
-                category=RuntimeWarning,
-            )
-            tau_effective = beam["transmit_duration_nominal"].isel(ping_time=0)
+    if state.sonar_type == "EK60":
+        tau_effective = nominal_duration
+    else:
+        ch_GPT = (vend["transceiver_type"] == "GPT").compute()
 
-        # Identify GPT channels.
-        # EK60 systems always use GPT transceivers, so all channels are GPT.
-        # EK80 systems may contain different transceiver types (e.g. GPT, WBT),
-        # so we use Vendor_specific["transceiver_type"] to identify GPT channels.
-        if self.sonar_type == "EK60":
-            # we set the boolean vector to ones
-            ch_GPT = xr.DataArray(
-                np.ones(vend.sizes["channel"], dtype=bool),
-                dims=["channel"],
-                coords={"channel": vend["channel"]},
-            )
-        else:  # EK80
-            ch_GPT = (vend["transceiver_type"] == "GPT").compute()
+        if ch_GPT.all():
+            tau_effective = nominal_duration
+        else:
+            try:
+                tx_coeff = get_filter_coeff(vend)
+                fs = state.cal_params["receiver_sampling_frequency"]
+                tx, tx_time = get_transmit_signal(beam, tx_coeff, state.waveform_mode, fs)
 
-        # tau eff
-        tau_effective[ch_GPT] = self.beam["transmit_duration_nominal"][ch_GPT].isel(ping_time=0)
+                tau_effective = get_tau_effective(
+                    ytx_dict=tx,
+                    fs_deci_dict={k: 1 / np.diff(v[:2]) for k, v in tx_time.items()},
+                    waveform_mode=state.waveform_mode,
+                    channel=beam["channel"],
+                    ping_time=beam["ping_time"],
+                )
+            except Exception as e:
+                warnings.warn(
+                    "Could not compute tau_effective from transmit signal in power encoding mode; "
+                    f"falling back to transmit_duration_nominal. Error: {e!r}",
+                    category=RuntimeWarning,
+                )
+                tau_effective = nominal_duration.copy()
+
+            tau_effective[ch_GPT] = nominal_duration[ch_GPT]
 
     if cal_type == "Sv":
         out = _sv_simrad_power(
-            self.beam,
-            self.cal_params,
-            self.env_params,
+            state.beam,
+            state.cal_params,
+            state.env_params,
             wavelength,
             tau_effective,
             spreading_loss,
@@ -158,8 +153,8 @@ def _cal_power_samples_simrad(self, cal_type: str, range_mode: str = "corrected"
 
     elif cal_type == "Sp":
         out = _sp_simrad_power(
-            self.beam,
-            self.cal_params,
+            state.beam,
+            state.cal_params,
             wavelength,
             spreading_loss,
             absorption_loss,
@@ -171,21 +166,21 @@ def _cal_power_samples_simrad(self, cal_type: str, range_mode: str = "corrected"
 
     # Attach calculated range (with units meter) into data set
     out = out.to_dataset()
-    out = out.merge(self.range_meter)
+    out = out.merge(state.range_meter)
 
-    _add_pulse_metadata(self, out, cal_type, tau_effective)
+    _add_pulse_metadata(state, out, cal_type, tau_effective)
 
     # Add frequency_nominal to data set
-    out["frequency_nominal"] = self.beam["frequency_nominal"]
+    out["frequency_nominal"] = state.beam["frequency_nominal"]
 
     # Add env and cal parameters
-    out = _add_params_to_output(self, out)
+    out = _add_params_to_output(state, out)
 
     return out
 
 
 def _get_power_from_complex(
-    self,
+    state,
     beam: xr.Dataset,
     chirp: Dict,
     z_et: float,
@@ -211,7 +206,7 @@ def _get_power_from_complex(
         Power computed from complex samples
     """
 
-    if self.waveform_mode == "FM":
+    if state.waveform_mode == "FM":
         signal = _get_pulse_compressed_signal(
             beam=beam,
             matched_filter=chirp,
@@ -228,7 +223,7 @@ def _get_power_from_complex(
     return prx
 
 
-def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> xr.Dataset:
+def _cal_complex_samples(state, cal_type: str, range_mode: str) -> xr.Dataset:
     """Calibrate complex data from EK80.
 
     Parameters
@@ -237,7 +232,7 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
         'Sv' for volume backscattering strength, 'Sp' for point scattering
         strength. For FM complex data, these are band-averaged,
         center-frequency approximations.
-    range_mode : str, optional
+    range_mode : str
         Range convention selected by the workflow registry.
 
     Returns
@@ -246,43 +241,36 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
         The calibrated dataset containing Sv or Sp
     """
     # Get transmit signal
-    tx_coeff = get_filter_coeff(self.vend)
-    fs = self.cal_params["receiver_sampling_frequency"]
+    tx_coeff = get_filter_coeff(state.vend)
+    fs = state.cal_params["receiver_sampling_frequency"]
 
     # Switch to use Andersen implementation for transmit chirp starting v0.6.4
     tx, tx_time = get_transmit_signal(
-        self.beam, tx_coeff, self.waveform_mode, fs, self.drop_last_hanning_zero
+        state.beam, tx_coeff, state.waveform_mode, fs, state.drop_last_hanning_zero
     )
 
     # Params to clarity in use below
-    z_er = self.cal_params["impedance_transceiver"]
-    z_et = self.cal_params["impedance_transducer"]
-    gain = self.cal_params["gain_correction"]
+    z_er = state.cal_params["impedance_transceiver"]
+    z_et = state.cal_params["impedance_transducer"]
+    gain = state.cal_params["gain_correction"]
 
     # Transceiver gain compensation for FM mode
-    if self.waveform_mode == "FM":
-        gain = gain - _get_B_theta_phi_m(self)
+    if state.waveform_mode == "FM":
+        gain = gain - _get_B_theta_phi_m(state)
 
-    absorption = self.env_params["sound_absorption"]
-    range_meter = self.range_meter
-    sound_speed = self.env_params["sound_speed"]
-    wavelength = sound_speed / self.freq_center
-    transmit_power = self.beam["transmit_power"]
+    absorption = state.env_params["sound_absorption"]
+    range_meter = state.range_meter
+    sound_speed = state.env_params["sound_speed"]
+    wavelength = sound_speed / state.freq_center
+    transmit_power = state.beam["transmit_power"]
 
-    # Preserve behavior for direct callers that bypass the workflow registry.
-    if range_mode is None:
-        range_mode = (
-            "geometric"
-            if cal_type == "Sp" or (cal_type == "Sv" and self.waveform_mode == "FM")
-            else "corrected"
-        )
-    tvg_mod_range = _get_tvg_range(self, range_mode)
+    tvg_mod_range = _get_tvg_range(state, range_mode)
 
     spreading_loss = 20 * np.log10(tvg_mod_range)
     absorption_loss = 2 * absorption * tvg_mod_range
 
     # Get power from complex samples
-    prx = _get_power_from_complex(self, beam=self.beam, chirp=tx, z_et=z_et, z_er=z_er)
+    prx = _get_power_from_complex(state, beam=state.beam, chirp=tx, z_et=z_et, z_er=z_er)
 
     # Compute based on cal_type
     if cal_type in ("Sv", "Sp"):
@@ -292,9 +280,9 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
             tau_effective = get_tau_effective(
                 ytx_dict=tx,
                 fs_deci_dict={k: 1 / np.diff(v[:2]) for (k, v) in tx_time.items()},
-                waveform_mode=self.waveform_mode,
-                channel=self.beam["channel"],
-                ping_time=self.beam["ping_time"],
+                waveform_mode=state.waveform_mode,
+                channel=state.beam["channel"],
+                ping_time=state.beam["ping_time"],
             )
         except Exception as e:
             warnings.warn(
@@ -303,17 +291,17 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
                 f"falling back to transmit_duration_nominal. Error: {e!r}",
                 category=RuntimeWarning,
             )
-            tau_effective = self.beam["transmit_duration_nominal"].isel(ping_time=0)
+            tau_effective = state.beam["transmit_duration_nominal"].isel(ping_time=0)
         # Use pulse_duration in place of tau_effective for GPT channels
         # TODO: below assumes that all transmit parameters are identical
         # and needs to be changed when allowing transmit parameters to vary by ping
-        ch_GPT = (self.vend["transceiver_type"] == "GPT").compute()
-        tau_effective[ch_GPT] = self.beam["transmit_duration_nominal"][ch_GPT].isel(ping_time=0)
+        ch_GPT = (state.vend["transceiver_type"] == "GPT").compute()
+        tau_effective[ch_GPT] = state.beam["transmit_duration_nominal"][ch_GPT].isel(ping_time=0)
 
     if cal_type == "Sv":
         # equivalent_beam_angle
         # TODO: THIS ONE CARRIES THE BEAM DIMENSION AROUND
-        psifc = self.cal_params["equivalent_beam_angle"]
+        psifc = state.cal_params["equivalent_beam_angle"]
 
         out = _sv_simrad_complex(
             prx,
@@ -328,8 +316,8 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
         )
 
         # Correct for sa_correction if CW mode
-        if self.waveform_mode == "CW":
-            out = out - 2 * self.cal_params["sa_correction"]
+        if state.waveform_mode == "CW":
+            out = out - 2 * state.cal_params["sa_correction"]
 
         out.name = "Sv"
         # out = out.rename_vars({list(out.data_vars.keys())[0]: "Sv"})
@@ -351,28 +339,28 @@ def _cal_complex_samples(self, cal_type: str, range_mode: str | None = None) -> 
     # Attach calculated range (with units meter) into data set
     out = out.to_dataset().merge(range_meter)
 
-    _add_pulse_metadata(self, out, cal_type, tau_effective)
+    _add_pulse_metadata(state, out, cal_type, tau_effective)
 
-    if cal_type == "Sp" and self.waveform_mode == "CW" and self.echodata.sonar_model == "EK80":
+    if cal_type == "Sp" and state.waveform_mode == "CW" and state.echodata.sonar_model == "EK80":
         out["tvg_range"] = tvg_mod_range.transpose(*range_meter.dims)
         out["tvg_range"].attrs = {"long_name": "Range used for Sp TVG", "units": "m"}
-        out["target_range_offset"] = sound_speed * self.beam["transmit_duration_nominal"] / 4
+        out["target_range_offset"] = sound_speed * state.beam["transmit_duration_nominal"] / 4
         out["target_range_offset"].attrs = {
             "long_name": "Half nominal pulse length in range",
             "units": "m",
         }
 
     # Add frequency_nominal to data set
-    out["frequency_nominal"] = self.beam["frequency_nominal"]
+    out["frequency_nominal"] = state.beam["frequency_nominal"]
 
     # Add env and cal parameters
-    out = _add_params_to_output(self, out)
+    out = _add_params_to_output(state, out)
 
     return out
 
 
 def _cal_complex_samples_target_spectrum(
-    self,
+    state,
     pc: xr.DataArray,
     matched_filter: Dict,
     point_locations: xr.Dataset,
@@ -387,15 +375,14 @@ def _cal_complex_samples_target_spectrum(
     if ("target_range_min" in point_locations) != ("target_range_max" in point_locations):
         raise ValueError("Both target range bounds must be supplied together.")
 
-    # Default FFT length is independent of the output grid.
     default_n_fft = 1024 if NFFT is None else NFFT
     if not isinstance(default_n_fft, (int, np.integer)) or default_n_fft < 1:
         raise ValueError("NFFT must be a positive integer.")
 
-    ping_times = self.beam["ping_time"].values.astype("datetime64[ns]")
-    out_by_channel = []
+    ping_times = state.beam["ping_time"].values.astype("datetime64[ns]")
+    out_by_target = []
 
-    for channel in self.beam["channel"].values:
+    for channel in state.beam["channel"].values:
         points_ch = point_locations.where(
             point_locations["channel"] == channel,
             drop=True,
@@ -404,20 +391,11 @@ def _cal_complex_samples_target_spectrum(
         if points_ch.sizes["single_target"] == 0:
             continue
 
-        if "cal_channel_id" not in self.vend or channel not in self.vend["cal_channel_id"].values:
+        if "cal_channel_id" not in state.vend or channel not in state.vend["cal_channel_id"].values:
             warnings.warn(f"Skipping Sp_spectrum targets without calibration for {channel}.")
             continue
 
-        range_ch = self.range_meter.sel(channel=channel)
-
-        spectrum_list = []
-        beam_comp_list = []
-        target_range_list = []
-        theta_list = []
-        phi_list = []
-        ping_time_list = []
-        target_id_list = []
-        frequencies = []
+        range_ch = state.range_meter.sel(channel=channel)
 
         for point_idx in range(points_ch.sizes["single_target"]):
             point_ping_time = points_ch["ping_time"].isel(single_target=point_idx).values
@@ -446,16 +424,18 @@ def _cal_complex_samples_target_spectrum(
             pc_avg_1d = pc_avg_1d.where(valid, drop=True)
             range_1d = range_1d.where(valid, drop=True)
 
-            sound_speed = float(_select_param(self.env_params["sound_speed"], channel, ping_idx))
-            transmit_power = float(_select_param(self.beam["transmit_power"], channel, ping_idx))
-            sample_interval = float(_select_param(self.beam["sample_interval"], channel, ping_idx))
-            f_start = float(_select_param(self.beam["transmit_frequency_start"], channel, ping_idx))
-            f_stop = float(_select_param(self.beam["transmit_frequency_stop"], channel, ping_idx))
+            sound_speed = float(_select_param(state.env_params["sound_speed"], channel, ping_idx))
+            transmit_power = float(_select_param(state.beam["transmit_power"], channel, ping_idx))
+            sample_interval = float(_select_param(state.beam["sample_interval"], channel, ping_idx))
+            f_start = float(
+                _select_param(state.beam["transmit_frequency_start"], channel, ping_idx)
+            )
+            f_stop = float(_select_param(state.beam["transmit_frequency_stop"], channel, ping_idx))
 
             n_fft = default_n_fft
 
-            z_et = float(_select_param(self.cal_params["impedance_transducer"], channel, ping_idx))
-            z_er = float(_select_param(self.cal_params["impedance_transceiver"], channel, None))
+            z_et = float(_select_param(state.cal_params["impedance_transducer"], channel, ping_idx))
+            z_er = float(_select_param(state.cal_params["impedance_transceiver"], channel, None))
 
             fs_dec = 1 / sample_interval
 
@@ -491,7 +471,7 @@ def _cal_complex_samples_target_spectrum(
 
             frequency, frequency_index = _get_frequency_grid(f_start, f_stop, fs_dec, n_fft)
             absorption_f = _compute_absorption_f(
-                self,
+                state,
                 frequency=frequency,
                 channel=channel,
                 ping_idx=ping_idx,
@@ -501,18 +481,20 @@ def _cal_complex_samples_target_spectrum(
             # Estimate raw split-beam angles at the specified target location.
             theta_t = phi_t = np.nan
             beam_comp_db = np.full(frequency.shape, np.nan)
-            beam_type = int(_select_param(self.beam["beam_type"], channel, ping_idx))
+            beam_type = int(_select_param(state.beam["beam_type"], channel, ping_idx))
             if (
                 beam_type in SUPPORTED_BEAM_TYPES
                 and {"angle_sensitivity_alongship", "angle_sensitivity_athwartship"}
-                <= self.cal_params.keys()
+                <= state.cal_params.keys()
             ):
                 gamma_alongship = float(
-                    _select_param(self.cal_params["angle_sensitivity_alongship"], channel, ping_idx)
+                    _select_param(
+                        state.cal_params["angle_sensitivity_alongship"], channel, ping_idx
+                    )
                 )
                 gamma_athwartship = float(
                     _select_param(
-                        self.cal_params["angle_sensitivity_athwartship"], channel, ping_idx
+                        state.cal_params["angle_sensitivity_athwartship"], channel, ping_idx
                     )
                 )
                 peak_idx = int(np.abs(range_1d - target_range).argmin("range_sample"))
@@ -534,30 +516,17 @@ def _cal_complex_samples_target_spectrum(
                 np.abs(range_1d.where(target_mask, drop=True) - target_range).argmin("range_sample")
             )
 
-            if window is None:
-                win = np.ones(pc_target.size)
-            else:
-                win = get_window(window, pc_target.size)
+            pc_target = pc_target.to_numpy()
+            if window is not None:
+                pc_target = pc_target * get_window(window, pc_target.size)
 
-            pc_target = pc_target.to_numpy() * win
-
-            mf_auto, _ = _get_autocorrelation(
-                matched_filter=matched_filter[channel],
-                n_window=n_fft,
-            )
+            mf_auto = _normalized_autocorrelation(matched_filter[channel])
 
             mf_auto_red = _align_autocorrelation(
                 mf_auto=mf_auto,
                 pc_target=pc_target,
                 target_idx=target_idx,
             )
-
-            if mf_auto_red.size < n_fft:
-                mf_pad = np.zeros(n_fft, dtype=complex)
-                mf_pad[: mf_auto_red.size] = mf_auto_red
-                mf_auto_red = mf_pad
-            elif mf_auto_red.size > n_fft:
-                mf_auto_red = mf_auto_red[:n_fft]
 
             _, _, normalized_spectrum = _compute_ts_spectrum(
                 pc_target=pc_target,
@@ -573,11 +542,11 @@ def _cal_complex_samples_target_spectrum(
                 z_er=z_er,
             )
 
-            gain_f = 10 ** (_get_gain_db(self, channel, frequency) / 10)
+            gain_f = 10 ** (_get_gain_db(state, channel, frequency) / 10)
             if np.isfinite(theta_t) and np.isfinite(phi_t):
                 try:
                     gain_compensated_f = _get_beam_compensated_gain(
-                        self, channel=channel, theta=theta_t, phi=phi_t, frequency=frequency
+                        state, channel=channel, theta=theta_t, phi=phi_t, frequency=frequency
                     )
                 except (KeyError, ValueError) as exc:
                     # Missing angular calibration must not prevent on-axis Sp(f).
@@ -595,52 +564,38 @@ def _cal_complex_samples_target_spectrum(
                 gain_f=gain_f,
             )
 
-            spectrum_list.append(spectrum)
-            beam_comp_list.append(beam_comp_db)
-            frequencies.append(frequency)
-            target_range_list.append(target_range)
-            theta_list.append(theta_t)
-            phi_list.append(phi_t)
-            ping_time_list.append(point_ping_time)
-            target_id_list.append(target_id)
-
-        if not spectrum_list:
-            continue
-
-        # Keep one row per target, including its channel and actual frequency grid.
-        for i, target_id in enumerate(target_id_list):
-            out_by_channel.append(
+            # Keep one row per target, including its channel and actual frequency grid.
+            out_by_target.append(
                 xr.Dataset(
                     {
                         "Sp_spectrum": (
                             ("single_target", "frequency_bin"),
-                            spectrum_list[i][None, :],
+                            spectrum[None, :],
                         ),
                         "beam_comp_db": (
                             ("single_target", "frequency_bin"),
-                            beam_comp_list[i][None, :],
+                            beam_comp_db[None, :],
                         ),
-                        "single_target_range": ("single_target", [target_range_list[i]]),
-                        "angle_alongship": ("single_target", [theta_list[i]]),
-                        "angle_athwartship": ("single_target", [phi_list[i]]),
+                        "single_target_range": ("single_target", [target_range]),
+                        "angle_alongship": ("single_target", [theta_t]),
+                        "angle_athwartship": ("single_target", [phi_t]),
                     },
                     coords={
                         "single_target": [target_id],
                         "channel": ("single_target", [channel]),
-                        "ping_time": ("single_target", [ping_time_list[i]]),
-                        "frequency_bin": np.arange(frequencies[i].size),
+                        "ping_time": ("single_target", [point_ping_time]),
+                        "frequency_bin": np.arange(frequency.size),
                         "frequency": (
                             ("single_target", "frequency_bin"),
-                            frequencies[i][None, :],
+                            frequency[None, :],
                         ),
                     },
                 )
             )
-
-    if not out_by_channel:
+    if not out_by_target:
         raise ValueError("No valid Sp_spectrum targets produced.")
 
-    ds = xr.concat(out_by_channel, dim="single_target", join="outer")
+    ds = xr.concat(out_by_target, dim="single_target", join="outer")
 
     ds["beam_comp_db"].attrs = {
         "long_name": "Two-way frequency-dependent beam compensation",
@@ -654,20 +609,20 @@ def _cal_complex_samples_target_spectrum(
     return ds
 
 
-def _prepare_fm_spectrum(self, ping_time_range=None):
+def _prepare_fm_spectrum(state, ping_time_range=None):
     """Prepare the shared FM spectral signal and matched filter."""
-    tx_coeff = get_filter_coeff(self.vend)
-    fs = self.cal_params["receiver_sampling_frequency"]
+    tx_coeff = get_filter_coeff(state.vend)
+    fs = state.cal_params["receiver_sampling_frequency"]
 
     matched_filter, _ = get_transmit_signal(
-        self.beam,
+        state.beam,
         tx_coeff,
-        self.waveform_mode,
+        state.waveform_mode,
         fs,
-        self.drop_last_hanning_zero,
+        state.drop_last_hanning_zero,
     )
 
-    beam = self.beam
+    beam = state.beam
     if ping_time_range is not None:
         start, end = ping_time_range
         times = beam["ping_time"]
@@ -681,7 +636,7 @@ def _prepare_fm_spectrum(self, ping_time_range=None):
 
 
 def _cal_complex_samples_sv_spectrum(
-    self,
+    state,
     window_duration=None,
     step_samples=None,
     NFFT=None,
@@ -691,9 +646,9 @@ def _cal_complex_samples_sv_spectrum(
     range_bounds=None,
 ):
     """Calibrate EK80 FM complex data to frequency-dependent Sv(f)."""
-    pc, matched_filter = _prepare_fm_spectrum(self, ping_time_range=ping_time_range)
+    pc, matched_filter = _prepare_fm_spectrum(state, ping_time_range=ping_time_range)
     return _cal_volume_spectrum(
-        self,
+        state,
         pc,
         matched_filter,
         window_duration=window_duration,
@@ -706,7 +661,7 @@ def _cal_complex_samples_sv_spectrum(
 
 
 def _cal_complex_samples_f(
-    self,
+    state,
     point_locations: xr.Dataset | None = None,
     NFFT: int | None = None,
     fraction_before_point_location: float = 0.25,
@@ -714,10 +669,10 @@ def _cal_complex_samples_f(
 ) -> xr.Dataset:
     """Calibrate EK80 FM complex data to frequency-dependent Sp(f)."""
 
-    pc, matched_filter = _prepare_fm_spectrum(self)
+    pc, matched_filter = _prepare_fm_spectrum(state)
 
     return _cal_complex_samples_target_spectrum(
-        self,
+        state,
         pc=pc,
         matched_filter=matched_filter,
         point_locations=point_locations,
@@ -727,7 +682,7 @@ def _cal_complex_samples_f(
     )
 
 
-def _cal_power_samples_asl(self, cal_type, **kwargs):
+def _cal_power_samples_asl(state, cal_type, **kwargs):
     """Calibrate AZFP power data to volume or point scattering strength.
 
     The calibration formulae used here is based on Appendix G in
@@ -738,20 +693,20 @@ def _cal_power_samples_asl(self, cal_type, **kwargs):
 
     # Compute range in meters
     # range computation differs for Sv and Sp (TS in the AZFP MATLAB code)
-    _compute_echo_range_azfp(self, cal_type=cal_type)
+    _compute_echo_range_azfp(state, cal_type=cal_type)
 
     # Compute derived params
     # TODO: take care of dividing by zero encountered in log10
-    spreading_loss = 20 * np.log10(self.range_meter)
-    absorption_loss = 2 * self.env_params["sound_absorption"] * self.range_meter
-    SL = self.cal_params["TVR"] + 20 * np.log10(self.cal_params["VTX0"])  # eq.(2)
+    spreading_loss = 20 * np.log10(state.range_meter)
+    absorption_loss = 2 * state.env_params["sound_absorption"] * state.range_meter
+    SL = state.cal_params["TVR"] + 20 * np.log10(state.cal_params["VTX0"])  # eq.(2)
 
     # scaling factor (slope) in Fig.G-1, units Volts/dB], see p.84
-    a = self.cal_params["DS"]
+    a = state.cal_params["DS"]
     EL = (
-        self.cal_params["EL"]
+        state.cal_params["EL"]
         - 2.5 / a
-        + self.echodata["Sonar/Beam_group1"]["backscatter_r"] / (26214 * a)
+        + state.echodata["Sonar/Beam_group1"]["backscatter_r"] / (26214 * a)
     )  # eq.(5)
 
     if cal_type == "Sv":
@@ -760,9 +715,9 @@ def _cal_power_samples_asl(self, cal_type, **kwargs):
             SL,
             spreading_loss,
             absorption_loss,
-            self.env_params,
-            self.echodata["Sonar/Beam_group1"],
-            self.cal_params,
+            state.env_params,
+            state.echodata["Sonar/Beam_group1"],
+            state.cal_params,
         )
         out.name = "Sv"
 
@@ -779,12 +734,12 @@ def _cal_power_samples_asl(self, cal_type, **kwargs):
 
     # Attach calculated range (with units meter) into data set
     out = out.to_dataset()
-    out = out.merge(self.range_meter)
+    out = out.merge(state.range_meter)
 
     # Add frequency_nominal to data set
-    out["frequency_nominal"] = self.echodata["Sonar/Beam_group1"]["frequency_nominal"]
+    out["frequency_nominal"] = state.echodata["Sonar/Beam_group1"]["frequency_nominal"]
 
     # Add env and cal parameters
-    out = _add_params_to_output(self, out)
+    out = _add_params_to_output(state, out)
 
     return out

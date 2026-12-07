@@ -5,8 +5,7 @@ import xarray as xr
 from echopype.mask import detect_single_targets
 
 
-# Single-target detection tests
-# ---------------------------------------------------------------------
+pytestmark = pytest.mark.unit
 
 FROM_SP_REQ = {
     "pulse_length_determination_level_db": 6.0,
@@ -25,118 +24,37 @@ def _make_ds_from_Sp_minimal(
     background_db: float = -90.0,
 ) -> xr.Dataset:
     """Create a minimal single-channel Sp dataset for detector tests."""
-    ping_time = np.arange(n_ping)
-    range_sample = np.arange(n_range)
-
-    coords = {
-        "ping_time": ping_time,
-        "range_sample": range_sample,
-    }
-
-    sp = xr.DataArray(
-        np.full(
-            (n_ping, n_range),
-            background_db,
-            dtype=np.float64,
-        ),
-        dims=("ping_time", "range_sample"),
-        coords=coords,
-        name="Sp",
-    )
-
-    echo_range = xr.DataArray(
-        np.tile(
-            np.linspace(1.0, float(n_range), n_range)[None, :],
-            (n_ping, 1),
-        ),
-        dims=("ping_time", "range_sample"),
-        coords=coords,
-        name="echo_range",
-    )
-
-    angle_alongship = xr.DataArray(
-        np.zeros((n_ping, n_range), dtype=np.float64),
-        dims=("ping_time", "range_sample"),
-        coords=coords,
-        name="angle_alongship",
-    )
-
-    angle_athwartship = xr.DataArray(
-        np.zeros((n_ping, n_range), dtype=np.float64),
-        dims=("ping_time", "range_sample"),
-        coords=coords,
-        name="angle_athwartship",
-    )
-
+    dims = ("ping_time", "range_sample")
+    shape = (n_ping, n_range)
     return xr.Dataset(
         data_vars={
-            "Sp": sp,
-            "echo_range": echo_range,
-            "angle_alongship": angle_alongship,
-            "angle_athwartship": angle_athwartship,
-            "sound_absorption": xr.DataArray(
-                0.003,
-                name="sound_absorption",
-            ),
-            "sample_interval": xr.DataArray(
-                4e-5,
-                name="sample_interval",
-            ),
-            "tau_effective": xr.DataArray(
-                8e-4,
-                name="tau_effective",
-            ),
-            "frequency_nominal": xr.DataArray(
-                38000.0,
-                name="frequency_nominal",
-            ),
-            "beamwidth_alongship": xr.DataArray(
-                7.0,
-                name="beamwidth_alongship",
-            ),
-            "beamwidth_athwartship": xr.DataArray(
-                7.0,
-                name="beamwidth_athwartship",
-            ),
-            "angle_offset_alongship": xr.DataArray(
-                0.0,
-                name="angle_offset_alongship",
-            ),
-            "angle_offset_athwartship": xr.DataArray(
-                0.0,
-                name="angle_offset_athwartship",
-            ),
-            "beam_type": xr.DataArray(
-                np.int16(1),
-                name="beam_type",
-            ),
-            "channel": xr.DataArray(
-                "chan1",
-                name="channel",
-            ),
+            "Sp": (dims, np.full(shape, background_db, dtype=np.float64)),
+            "echo_range": (dims, np.tile(np.linspace(1.0, float(n_range), n_range), (n_ping, 1))),
+            "angle_alongship": (dims, np.zeros(shape)),
+            "angle_athwartship": (dims, np.zeros(shape)),
+            "sound_absorption": 0.003,
+            "sample_interval": 4e-5,
+            "tau_effective": 8e-4,
+            "frequency_nominal": 38000.0,
+            "beamwidth_alongship": 7.0,
+            "beamwidth_athwartship": 7.0,
+            "angle_offset_alongship": 0.0,
+            "angle_offset_athwartship": 0.0,
+            "beam_type": np.int16(1),
+            "channel": "chan1",
         },
-        coords=coords,
+        coords={"ping_time": np.arange(n_ping), "range_sample": np.arange(n_range)},
     )
 
 
-# ---------------------------------------------------------------------
 # Dispatcher validation
-# ---------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_detect_single_targets_unknown_method_raises():
     ds = _make_ds_from_Sp_minimal()
 
-    with pytest.raises(
-        ValueError,
-        match="Unsupported single-target method",
-    ):
-        detect_single_targets(
-            ds,
-            method="__bad__",
-            params=dict(FROM_SP_REQ),
-        )
+    with pytest.raises(ValueError, match="Unsupported single-target method"):
+        detect_single_targets(ds, method="__bad__", params=dict(FROM_SP_REQ))
 
 
 def _make_detector_echo(n_ping=3, waveform_mode="CW"):
@@ -163,7 +81,6 @@ def _make_detector_echo(n_ping=3, waveform_mode="CW"):
     return ds, start + pulse_power.size // 2
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("beam_type", [1, 17, 49, 65, 81])
 def test_detect_single_targets_fm(beam_type):
     ds, peak = _make_detector_echo(waveform_mode="FM")
@@ -180,7 +97,6 @@ def test_detect_single_targets_fm(beam_type):
     assert "beam_comp_db" in out
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("model", ["simrad_lobe", "none", None])
 def test_detect_single_targets_invalid_beam_model(model):
     ds, _ = _make_detector_echo()
@@ -188,7 +104,6 @@ def test_detect_single_targets_invalid_beam_model(model):
         detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ, beam_comp_model=model))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("ping_chunk", [None, 128, 73])
 def test_detect_single_targets_ping_blocks(ping_chunk):
     ds, _ = _make_detector_echo(n_ping=260)
@@ -208,7 +123,6 @@ def test_detect_single_targets_ping_blocks(ping_chunk):
         np.testing.assert_allclose(out[name], expected[name].item())
 
 
-@pytest.mark.unit
 def test_detect_single_targets_missing_peak_angles():
     ds, _ = _make_detector_echo()
     ds["angle_alongship"][:] = np.nan
@@ -221,96 +135,50 @@ def test_detect_single_targets_missing_peak_angles():
     assert out.beam_comp_db.isnull().all()
 
 
-@pytest.mark.unit
 def test_detect_single_targets_params_required_raises():
     ds = _make_ds_from_Sp_minimal()
 
-    with pytest.raises(
-        ValueError,
-        match="No parameters given",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=None,
-        )
+    with pytest.raises(ValueError, match="No parameters given"):
+        detect_single_targets(ds, method="from_Sp", params=None)
 
 
-@pytest.mark.unit
 def test_detect_single_targets_beam_type_missing_raises():
     ds = _make_ds_from_Sp_minimal().drop_vars("beam_type")
 
-    with pytest.raises(
-        ValueError,
-        match="beam_type variable is missing",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=dict(FROM_SP_REQ),
-        )
+    with pytest.raises(ValueError, match="beam_type variable is missing"):
+        detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("beam_type", [0, 2])
 def test_detect_single_targets_beam_type_not_split_raises(beam_type):
     ds = _make_ds_from_Sp_minimal()
-    ds["beam_type"] = xr.DataArray(
-        np.int16(beam_type),
-        name="beam_type",
-    )
+    ds["beam_type"] = np.int16(beam_type)
 
-    with pytest.raises(
-        ValueError,
-        match="Unsupported split-beam type",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=dict(FROM_SP_REQ),
-        )
+    with pytest.raises(ValueError, match="Unsupported split-beam type"):
+        detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ))
 
 
-# ---------------------------------------------------------------------
 # Detector input validation
-# ---------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_detect_single_targets_from_Sp_missing_required_param_raises():
     ds = _make_ds_from_Sp_minimal()
     params = dict(FROM_SP_REQ)
     params.pop("pulse_length_determination_level_db")
 
-    with pytest.raises(
-        ValueError,
-        match="Missing required parameters",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=params,
-        )
+    with pytest.raises(ValueError, match="Missing required parameters"):
+        detect_single_targets(ds, method="from_Sp", params=params)
 
 
-@pytest.mark.unit
 def test_detect_single_targets_from_Sp_unknown_param_raises():
     ds = _make_ds_from_Sp_minimal()
     params = dict(FROM_SP_REQ)
     params["unknown_parameter"] = 42
 
-    with pytest.raises(
-        ValueError,
-        match="Unknown parameters",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=params,
-        )
+    with pytest.raises(ValueError, match="Unknown parameters"):
+        detect_single_targets(ds, method="from_Sp", params=params)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "missing_variable",
     [
@@ -324,23 +192,13 @@ def test_detect_single_targets_from_Sp_unknown_param_raises():
         "frequency_nominal",
     ],
 )
-def test_detect_single_targets_from_Sp_missing_required_ds_var_raises(
-    missing_variable,
-):
+def test_detect_single_targets_from_Sp_missing_required_ds_var_raises(missing_variable):
     ds = _make_ds_from_Sp_minimal().drop_vars(missing_variable)
 
-    with pytest.raises(
-        ValueError,
-        match="missing required variable",
-    ):
-        detect_single_targets(
-            ds,
-            method="from_Sp",
-            params=dict(FROM_SP_REQ),
-        )
+    with pytest.raises(ValueError, match="missing required variable"):
+        detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("alpha_dims", [(), ("ping_time",), ("ping_time", "range_sample")])
 def test_detect_single_targets_dimension_order(alpha_dims):
     ds, _ = _make_detector_echo()
@@ -356,7 +214,6 @@ def test_detect_single_targets_dimension_order(alpha_dims):
     xr.testing.assert_identical(transposed, original)
 
 
-@pytest.mark.unit
 def test_detect_single_targets_invalid_absorption_dimension():
     ds, _ = _make_detector_echo()
     ds["sound_absorption"] = xr.ones_like(ds["range_sample"]) * 0.003
@@ -364,7 +221,6 @@ def test_detect_single_targets_invalid_absorption_dimension():
         detect_single_targets(ds, method="from_Sp", params=FROM_SP_REQ)
 
 
-@pytest.mark.unit
 def test_detect_single_targets_provided_beam_compensation():
     ds, _ = _make_detector_echo()
     ds["angle_alongship"] = xr.full_like(ds["Sp"], 1.0)
@@ -378,7 +234,6 @@ def test_detect_single_targets_provided_beam_compensation():
     xr.testing.assert_allclose(actual, expected)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("second_peak", [1.0, -1.0])
 def test_detect_single_targets_overlapping_echoes(second_peak):
     ds = _make_ds_from_Sp_minimal(n_ping=2)
@@ -396,23 +251,15 @@ def test_detect_single_targets_overlapping_echoes(second_peak):
     np.testing.assert_array_equal(out["ping_index"], [0, 1])
 
 
-# ---------------------------------------------------------------------
 # Empty output and schema
-# ---------------------------------------------------------------------
 
 
-@pytest.mark.unit
 def test_detect_single_targets_from_Sp_returns_empty_schema():
     ds = _make_ds_from_Sp_minimal()
 
-    out = detect_single_targets(
-        ds,
-        method="from_Sp",
-        params=dict(FROM_SP_REQ),
-    )
+    out = detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ))
 
     assert isinstance(out, xr.Dataset)
-    assert "single_target" in out.dims
     assert out.sizes["single_target"] == 0
 
     required_variables = (
@@ -437,36 +284,19 @@ def test_detect_single_targets_from_Sp_returns_empty_schema():
     for variable in required_variables:
         assert variable in out
         assert out[variable].dims == ("single_target",)
-        assert out[variable].sizes["single_target"] == 0
 
 
-@pytest.mark.unit
 def test_detect_single_targets_concat_empty_is_stable():
     ds = _make_ds_from_Sp_minimal()
 
-    out1 = detect_single_targets(
-        ds,
-        method="from_Sp",
-        params=dict(FROM_SP_REQ),
-    )
-    out2 = detect_single_targets(
-        ds,
-        method="from_Sp",
-        params=dict(FROM_SP_REQ),
-    )
-
-    combined = xr.concat(
-        [out1, out2],
-        dim="single_target",
-    )
-
+    out = detect_single_targets(ds, method="from_Sp", params=dict(FROM_SP_REQ))
+    combined = xr.concat([out, out], dim="single_target")
     assert combined.sizes["single_target"] == 0
 
-    for variable in out1.data_vars:
+    for variable in out.data_vars:
         assert combined[variable].dims == ("single_target",)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("waveform_mode", ["CW", "FM"])
 @pytest.mark.parametrize("ping_chunk", [None, 2])
 def test_detect_single_targets_without_angles(waveform_mode, ping_chunk):

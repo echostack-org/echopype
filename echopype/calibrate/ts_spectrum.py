@@ -1,3 +1,5 @@
+"""Frequency-dependent target strength (TS(f)) computation from Sp(f)."""
+
 import numpy as np
 import xarray as xr
 

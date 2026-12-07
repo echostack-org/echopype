@@ -1,3 +1,5 @@
+"""Target echo extraction and frequency-dependent Sp calibration."""
+
 import numpy as np
 import xarray as xr
 
@@ -11,7 +13,7 @@ def _extract_target_echo(
     fraction_before_point_location: float,
     n_fft: int,
 ):
-    """Extract a target echo without requiring split-beam angles."""
+    """Extract a pulse-compressed target echo using range bounds or a sample window."""
     if not np.isfinite(target_range) or target_range <= 0:
         raise ValueError("Target range must be positive and finite.")
     if (target_range_min is None) != (target_range_max is None):
@@ -51,11 +53,10 @@ def _compute_sp_spectrum_calibrated(
     using frequency-dependent on-axis gain in linear units.
     https://doi.org/10.1111/2041-210X.14261
 
-    Follows the CRIMAC reference implementation:
+    Adapted from calcTSf() in CRIMAC's Core/Calculation.py:
     https://github.com/CRIMAC-WP4-Machine-learning/CRIMAC-Raw-To-Svf-TSf
 
-    Geometric target range is used for spreading and absorption losses,
-    unlike the TVG-modified range used for scalar Sp.
+    Geometric target range is used for spreading and absorption losses.
     Beam compensation is applied separately when computing TS(f).
     """
     wavelength_f = sound_speed / frequency

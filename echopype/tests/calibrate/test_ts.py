@@ -87,18 +87,18 @@ def test_compute_TS_from_Sp_multiple_channel_frequencies():
     )
     points = xr.Dataset(
         {
-            "channel": ("single_target", ["a", "b"]),
-            "ping_time": ("single_target", [0, 0]),
-            "range_sample": ("single_target", [0, 0]),
-            "beam_comp_db": ("single_target", [1.0, 2.0]),
+            "channel": ("single_target", ["b", "a", "b"]),
+            "ping_time": ("single_target", [0, 0, 0]),
+            "range_sample": ("single_target", [0, 0, 0]),
+            "beam_comp_db": ("single_target", [2.0, 1.0, 3.0]),
         },
-        coords={"single_target": [10, 20]},
+        coords={"single_target": [20, 10, 30]},
     )
     out = compute_TS(ds_sp, point_locations=points)
     assert out.sizes["frequency_bin"] == 1
-    np.testing.assert_array_equal(out.frequency, [[38_000.0], [120_000.0]])
-    np.testing.assert_array_equal(out.single_target, [10, 20])
-    np.testing.assert_allclose(out["compensated_TS"], [[-69.0], [-48.0]])
+    np.testing.assert_array_equal(out.frequency, [[120_000.0], [38_000.0], [120_000.0]])
+    np.testing.assert_array_equal(out.single_target, [20, 10, 30])
+    np.testing.assert_allclose(out["compensated_TS"], [[-48.0], [-69.0], [-47.0]])
     np.testing.assert_array_equal(out.channel, points.channel)
     assert {"channel", "ping_time"} <= set(out.coords)
 

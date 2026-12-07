@@ -46,22 +46,24 @@ def ts_echodata(ts_raw_path):
     return ep.open_raw(ts_raw_path, sonar_model="EK80")
 
 
-def _target_locations_from_crimac(ed, ref, channel, ping_index):
+@pytest.fixture
+def ts_point_locations(ts_echodata, ts_ref):
     """Build point-location input from the CRIMAC reference target."""
-    ping_time = ed["Sonar/Beam_group1"]["ping_time"].isel(ping_time=ping_index).values
+    beam = ts_echodata["Sonar/Beam_group1"]
+    ping_time = beam["ping_time"].isel(ping_time=CRIMAC_PING_INDEX).values
 
     return xr.Dataset(
         data_vars={
-            "single_target_range": ("single_target", [float(ref["r_t"])]),
-            "angle_alongship": ("single_target", [float(ref["theta_t"])]),
-            "angle_athwartship": ("single_target", [float(ref["phi_t"])]),
-            "target_range_min": ("single_target", [float(ref["dum_r"][0])]),
-            "target_range_max": ("single_target", [float(ref["dum_r"][-1])]),
+            "single_target_range": ("single_target", [float(ts_ref["r_t"])]),
+            "angle_alongship": ("single_target", [float(ts_ref["theta_t"])]),
+            "angle_athwartship": ("single_target", [float(ts_ref["phi_t"])]),
+            "target_range_min": ("single_target", [float(ts_ref["dum_r"][0])]),
+            "target_range_max": ("single_target", [float(ts_ref["dum_r"][-1])]),
         },
         coords={
             "single_target": [0],
             "ping_time": ("single_target", [ping_time]),
-            "channel": ("single_target", [channel]),
+            "channel": ("single_target", [CRIMAC_CHANNEL]),
         },
     )
 
@@ -150,20 +152,13 @@ def test_beam_compensated_gain_matches_crimac(ts_echodata, ts_ref):
     )
 
 
-def test_compute_ts_spectrum_matches_crimac(ts_echodata, ts_ref):
+def test_compute_ts_spectrum_matches_crimac(ts_echodata, ts_ref, ts_point_locations):
     """Check that echopype TS(f) matches the CRIMAC reference target."""
-    point_locations = _target_locations_from_crimac(
-        ed=ts_echodata,
-        ref=ts_ref,
-        channel=CRIMAC_CHANNEL,
-        ping_index=CRIMAC_PING_INDEX,
-    )
-
     ds_Spf = ep.calibrate.compute_Sp_spectrum(
         ts_echodata,
         waveform_mode="FM",
         encode_mode="complex",
-        point_locations=point_locations,
+        point_locations=ts_point_locations,
         NFFT=1024,
     )
 
@@ -201,20 +196,13 @@ def test_compute_ts_spectrum_matches_crimac(ts_echodata, ts_ref):
 
 
 @pytest.mark.parametrize("window", [None, "boxcar", "hann", "hamming", ("tukey", 0.25)])
-def test_compute_ts_spectrum_accepts_scipy_windows(ts_echodata, ts_ref, window):
+def test_compute_ts_spectrum_accepts_scipy_windows(ts_echodata, ts_point_locations, window):
     """Check that TS(f) accepts valid scipy window specifications."""
-    point_locations = _target_locations_from_crimac(
-        ed=ts_echodata,
-        ref=ts_ref,
-        channel=CRIMAC_CHANNEL,
-        ping_index=CRIMAC_PING_INDEX,
-    )
-
     ds_Spf = ep.calibrate.compute_Sp_spectrum(
         ts_echodata,
         waveform_mode="FM",
         encode_mode="complex",
-        point_locations=point_locations,
+        point_locations=ts_point_locations,
         NFFT=1024,
         window=window,
     )
@@ -225,20 +213,13 @@ def test_compute_ts_spectrum_accepts_scipy_windows(ts_echodata, ts_ref, window):
     assert np.isfinite(ds["TS_spectrum"]).any()
 
 
-def test_compute_ts_spectrum_none_window_matches_boxcar(ts_echodata, ts_ref):
+def test_compute_ts_spectrum_none_window_matches_boxcar(ts_echodata, ts_point_locations):
     """Check that window=None is equivalent to a boxcar window."""
-    point_locations = _target_locations_from_crimac(
-        ed=ts_echodata,
-        ref=ts_ref,
-        channel=CRIMAC_CHANNEL,
-        ping_index=CRIMAC_PING_INDEX,
-    )
-
     kwargs = dict(
         echodata=ts_echodata,
         waveform_mode="FM",
         encode_mode="complex",
-        point_locations=point_locations,
+        point_locations=ts_point_locations,
         NFFT=1024,
     )
 
@@ -252,20 +233,13 @@ def test_compute_ts_spectrum_none_window_matches_boxcar(ts_echodata, ts_ref):
     xr.testing.assert_allclose(ds_none["TS_spectrum"], ds_boxcar["TS_spectrum"])
 
 
-def test_compute_ts_spectrum_explicit_range_ignores_fraction(ts_echodata, ts_ref):
+def test_compute_ts_spectrum_explicit_range_ignores_fraction(ts_echodata, ts_point_locations):
     """Check that explicit target range bounds override fraction_before_point_location."""
-    point_locations = _target_locations_from_crimac(
-        ed=ts_echodata,
-        ref=ts_ref,
-        channel=CRIMAC_CHANNEL,
-        ping_index=CRIMAC_PING_INDEX,
-    )
-
     kwargs = dict(
         echodata=ts_echodata,
         waveform_mode="FM",
         encode_mode="complex",
-        point_locations=point_locations,
+        point_locations=ts_point_locations,
         NFFT=1024,
     )
 
@@ -279,14 +253,9 @@ def test_compute_ts_spectrum_explicit_range_ignores_fraction(ts_echodata, ts_ref
     xr.testing.assert_allclose(ds_025["TS_spectrum"], ds_075["TS_spectrum"])
 
 
-def test_compute_ts_spectrum_target_range_only_uses_fraction(ts_echodata, ts_ref):
+def test_compute_ts_spectrum_target_range_only_uses_fraction(ts_echodata, ts_point_locations):
     """Check that the segment position affects TS(f) without explicit range bounds."""
-    point_locations = _target_locations_from_crimac(
-        ed=ts_echodata,
-        ref=ts_ref,
-        channel=CRIMAC_CHANNEL,
-        ping_index=CRIMAC_PING_INDEX,
-    ).drop_vars(["target_range_min", "target_range_max"])
+    point_locations = ts_point_locations.drop_vars(["target_range_min", "target_range_max"])
 
     kwargs = dict(
         echodata=ts_echodata,
@@ -488,7 +457,7 @@ def test_fm_scalar_ts_matches_echoview(ev_fm):
 
 
 def test_fm_ts_spectrum_matches_echoview(ev_fm):
-    root, settings, ed, targets, times, cal, f, tables = ev_fm
+    root, settings, _, targets, times, cal, f, tables = ev_fm
     # Open independently so spectral calibration does not mutate the scalar fixture.
     ed = ep.open_raw(next(root.glob("*.raw")), sonar_model="EK80")
     channel = settings["channel"]
