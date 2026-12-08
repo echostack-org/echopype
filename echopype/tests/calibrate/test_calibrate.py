@@ -556,3 +556,62 @@ def test_calibrate_ek60_chunks(ek60_cal_chunks_path):
 
     # Check that backscatter_r and Sv chunks are equal
     assert ed["Sonar/Beam_group1"]["backscatter_r"].chunks == ds_Sv["Sv"].chunks
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("quantity", ["Sv", "TS"])
+@pytest.mark.parametrize("source_file", ["test-data.raw", None])
+def test_calibrated_strings_roundtrip(tmp_path, monkeypatch, recwarn, quantity, source_file):
+    from echopype.calibrate import api
+
+    class SyntheticEchoData(dict):
+        sonar_model = "EK60"
+        converted_raw_path = None
+
+    class SyntheticCalibrator:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def _check_echodata_backscatter_size(self):
+            pass
+
+        def compute_Sv(self):
+            return calibrated.rename({"backscatter": "Sv"})
+
+        def compute_TS(self):
+            return calibrated.rename({"backscatter": "TS"})
+
+    calibrated = xr.Dataset(
+        {
+            "backscatter": (("channel", "ping_time", "range_sample"), np.ones((2, 2, 1), dtype="f4")),
+            "echo_range": ("range_sample", [1.0]),
+        },
+        coords={
+            "channel": ["ch α", "ch B"],
+            "ping_time": np.array(["2026-01-01", "2026-01-02"], dtype="datetime64[ns]"),
+            "range_sample": [0],
+        },
+    )
+    echodata = SyntheticEchoData(Platform=xr.Dataset())
+    echodata.source_file = source_file
+    monkeypatch.setitem(api.CALIBRATOR, "EK60", SyntheticCalibrator)
+    result = getattr(api, f"compute_{quantity}")(echodata)
+
+    path = tmp_path / "calibrated.zarr"
+    result.chunk({"channel": 1}).to_zarr(path, consolidated=False, zarr_format=3)
+    with xr.open_zarr(path, consolidated=False) as restored:
+        assert restored.channel.dtype.kind in ("O", "T")
+        assert restored.source_filenames.dtype.kind in ("O", "T")
+        np.testing.assert_array_equal(restored.channel, calibrated.channel)
+        np.testing.assert_array_equal(
+            restored.source_filenames, [source_file or "SOURCE FILE NOT IDENTIFIED"]
+        )
+        np.testing.assert_array_equal(restored.ping_time, calibrated.ping_time)
+        np.testing.assert_array_equal(restored[quantity], calibrated.backscatter)
+        assert restored[quantity].dtype == calibrated.backscatter.dtype
+    assert not any(type(warning.message).__name__ == "UnstableSpecificationWarning" for warning in recwarn)
+
+    path = tmp_path / "calibrated.nc"
+    result.to_netcdf(path)
+    with xr.open_dataset(path) as restored:
+        assert_identical(restored, result)
