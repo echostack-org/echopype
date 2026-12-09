@@ -277,25 +277,24 @@ def test_ek_depth_utils_group_variable_NaNs_logger_warnings(recwarn, ek80_path):
         assert any(expected_warning in str(record.message) for record in recwarn)
 
 
-@pytest.mark.integration
-def test_add_depth_tilt_depth_use_arg_logger_warnings(recwarn, ek80_path):
+@pytest.mark.unit
+def test_add_depth_tilt_depth_use_arg_logger_warnings(
+    recwarn, synthetic_depth_dataset, mock_ek80_echodata, mocker,
+):
     """
     Tests warnings when `tilt` and `depth_offset` are being passed in when other
     `use_*` arguments are passed in as `True`.
     """
-    raw_file = ek80_path / "ncei-wcsd/SH2106/EK80/Reduced_Hake-D20210701-T131621.raw"
-    if not os.path.isfile(raw_file):
-        pytest.skip(f"Missing EK80 RAW: {raw_file}")
-
-    # Open EK Raw file and Compute Sv
-    ed = ep.open_raw(raw_file, sonar_model="EK80")
-    ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="power")
+    mocker.patch(
+        "echopype.consolidate.api.ek_use_platform_vertical_offsets", return_value=0.0
+    )
+    mocker.patch("echopype.consolidate.api.ek_use_beam_angles", return_value=1.0)
 
     # Run `add_depth` with `tilt`, `depth_offset` as Non-NaN, using beam group angles,
     # and platform vertical offset values
     ep.consolidate.add_depth(
-        ds_Sv,
-        ed,
+        synthetic_depth_dataset,
+        mock_ek80_echodata,
         depth_offset=9.15,
         tilt=0.1,
         use_platform_vertical_offsets=True,
@@ -346,16 +345,10 @@ def test_add_depth_without_echodata():
     assert history_attribute_without_time == ". `depth` calculated using: Sv `echo_range`."
 
 
-@pytest.mark.integration
-def test_add_depth_errors(ek80_path):
+@pytest.mark.unit
+def test_add_depth_errors(synthetic_depth_dataset, mock_ek80_echodata):
     """Check if all `add_depth` errors are raised appropriately."""
-    raw_file = ek80_path / "ncei-wcsd/SH2106/EK80/Reduced_Hake-D20210701-T131621.raw"
-    if not os.path.isfile(raw_file):
-        pytest.skip(f"Missing EK80 RAW: {raw_file}")
-
-    # Open EK Raw file and Compute Sv
-    ed = ep.open_raw(raw_file, sonar_model="EK80")
-    ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="power")
+    ds_Sv, ed = synthetic_depth_dataset, mock_ek80_echodata
 
     # Test that all three errors are called:
     with pytest.raises(ValueError, match=(
@@ -659,24 +652,15 @@ def test_add_depth_with_external_glider_depth_and_tilt_array(azfp_path):
 
 
 @pytest.mark.unit
-def test_multi_dim_depth_offset_and_tilt_array_error(ek80_path):
+def test_multi_dim_depth_offset_and_tilt_array_error(synthetic_depth_dataset):
     """
     Test that the correct `ValueError`s are raised when a multi-dimensional
     array is passed into `add_depth` for the `depth_offset` and `tilt`
     arguments.
     """
-    # Define test file path
-    raw_file = ek80_path / "ncei-wcsd/SH2106/EK80/Reduced_Hake-D20210701-T131621.raw"
-    if not os.path.isfile(raw_file):
-        pytest.skip(f"Missing EK80 RAW: {raw_file}")
-
-    # Open EK Raw file and Compute Sv
-    ed = ep.open_raw(raw_file, sonar_model="EK80")
-    ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="power")
-
     # Multi-dimensional mock array
     multi_dim_da = xr.DataArray(
-        np.random.randn(5, 3),
+        np.zeros((5, 3)),
         dims=("x", "y"),
         coords={"x": range(5), "y": range(3)}
     )
@@ -689,7 +673,7 @@ def test_multi_dim_depth_offset_and_tilt_array_error(ek80_path):
             "it must contain a single dimension."
         )
     ):
-        ep.consolidate.add_depth(ds_Sv, depth_offset=multi_dim_da)
+        ep.consolidate.add_depth(synthetic_depth_dataset, depth_offset=multi_dim_da)
 
     # Test `add_depth` with multi-dim `tilt`
     with pytest.raises(
@@ -699,4 +683,4 @@ def test_multi_dim_depth_offset_and_tilt_array_error(ek80_path):
             "it must contain a single dimension."
         )
     ):
-        ep.consolidate.add_depth(ds_Sv, tilt=multi_dim_da)
+        ep.consolidate.add_depth(synthetic_depth_dataset, tilt=multi_dim_da)
