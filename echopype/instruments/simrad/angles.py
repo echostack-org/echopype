@@ -1,6 +1,8 @@
-"""
-Contains functions necessary to compute the split-beam (alongship/athwartship)
-angles and add them to a Dataset.
+"""Compute Simrad split-beam alongship and athwartship angles.
+
+Broadband angle calculations follow the CRIMAC reference implementation
+(calcTransducerHalves and calcAngles):
+https://github.com/CRIMAC-WP4-Machine-learning/CRIMAC-Raw-To-Svf-TSf
 """
 
 import warnings
@@ -10,7 +12,8 @@ import dask.array as da
 import numpy as np
 import xarray as xr
 
-from ..calibrate.ek80_complex import compress_pulse, get_norm_fac, get_transmit_signal
+from ...signal_processing.pulse_compression import _compress_and_normalize
+from .transmit_signal import get_transmit_signal
 
 # Beam type identifiers
 BEAM_TYPE_SPLIT_4_SECTOR = 1  # 4-sector split-beam (common Simrad type)
@@ -64,45 +67,12 @@ def _compute_angle_from_complex(
     This function should only be used for data with complex backscatter.
     """
 
-    # 4-sector transducer
-    if beam_type == 1:
-        bs_fore = (bs.isel(beam=2) + bs.isel(beam=3)) / 2  # forward
-        bs_aft = (bs.isel(beam=0) + bs.isel(beam=1)) / 2  # aft
-        bs_star = (bs.isel(beam=0) + bs.isel(beam=3)) / 2  # starboard
-        bs_port = (bs.isel(beam=1) + bs.isel(beam=2)) / 2  # port
+    theta, phi = _get_electrical_angles(bs, beam_type)
 
-        bs_theta = bs_fore * np.conj(bs_aft)
-        bs_phi = bs_star * np.conj(bs_port)
-        theta = np.arctan2(np.imag(bs_theta), np.real(bs_theta)) / np.pi * 180
-        phi = np.arctan2(np.imag(bs_phi), np.real(bs_phi)) / np.pi * 180
-
-    # 3-sector transducer with or without center element
-    elif beam_type in [17, 49, 65, 81]:
-        # 3-sector
-        if beam_type == 17:
-            bs_star = bs.isel(beam=0)
-            bs_port = bs.isel(beam=1)
-            bs_fore = bs.isel(beam=2)
-        else:
-            # 3-sector + 1 center element
-            bs_star = (bs.isel(beam=0) + bs.isel(beam=3)) / 2
-            bs_port = (bs.isel(beam=1) + bs.isel(beam=3)) / 2
-            bs_fore = (bs.isel(beam=2) + bs.isel(beam=3)) / 2
-
-        bs_fac1 = bs_fore * np.conj(bs_star)
-        bs_fac2 = bs_fore * np.conj(bs_port)
-        fac1 = np.arctan2(np.imag(bs_fac1), np.real(bs_fac1)) / np.pi * 180
-        fac2 = np.arctan2(np.imag(bs_fac2), np.real(bs_fac2)) / np.pi * 180
-
-        theta = (fac1 + fac2) / np.sqrt(3)
-        phi = fac2 - fac1
-
-    # EC150–3C
-    elif beam_type == 97:
-        raise NotImplementedError
-
-    else:
-        raise ValueError("beam_type not recognized!")
+    # The electrical-angle helper returns radians. The
+    # Simrad mechanical-angle conversion uses degrees and subtracts offsets.
+    theta = np.rad2deg(theta)
+    phi = np.rad2deg(phi)
 
     if isinstance(sens[0].data, da.Array):
         theta = theta / float(sens[0].values) - float(offset[0].values)
@@ -175,7 +145,7 @@ def get_angle_complex_samples(
     ds_beam: xr.Dataset, angle_params: dict, pc_params: dict = None
 ) -> Tuple[xr.DataArray, xr.DataArray]:
     """
-    Obtain split-beam angle from CW or BB mode complex samples.
+    Obtain split-beam angle from CW or FM mode complex samples.
 
     Parameters
     ----------
@@ -204,12 +174,12 @@ def get_angle_complex_samples(
         tx, tx_time = get_transmit_signal(
             beam=ds_beam,
             coeff=pc_params,  # this is filter_coeff with fs added
-            waveform_mode="BB",
+            waveform_mode="FM",
             fs=pc_params["receiver_sampling_frequency"],  # this is the added fs
             drop_last_hanning_zero=pc_params["drop_last_hanning_zero"],
         )
-        bs = compress_pulse(backscatter=bs, chirp=tx)  # has beam dim
-        bs = bs / get_norm_fac(chirp=tx)  # normalization for each channel
+        # normalization for each channel
+        bs = _compress_and_normalize(backscatter=bs, chirp=tx)  # has beam dim
 
     # Compute angles
     # unique beam_type existing in the dataset
@@ -275,5 +245,76 @@ def get_angle_complex_samples(
                 "range_sample": bs["range_sample"],
             },
         )
+
+    return theta, phi
+
+
+def _get_electrical_angles(bs: xr.DataArray, beam_type: int) -> Tuple[xr.DataArray, xr.DataArray]:
+    """Compute alongship and athwartship electrical angles in radians."""
+
+    # 4-sector transducer
+    if beam_type == 1:
+        bs_fore = (bs.isel(beam=2) + bs.isel(beam=3)) / 2  # forward
+        bs_aft = (bs.isel(beam=0) + bs.isel(beam=1)) / 2  # aft
+        bs_star = (bs.isel(beam=0) + bs.isel(beam=3)) / 2  # starboard
+        bs_port = (bs.isel(beam=1) + bs.isel(beam=2)) / 2  # port
+
+        bs_theta = bs_fore * np.conj(bs_aft)
+        bs_phi = bs_star * np.conj(bs_port)
+
+        theta = np.arctan2(np.imag(bs_theta), np.real(bs_theta))
+        phi = np.arctan2(np.imag(bs_phi), np.real(bs_phi))
+
+    # 3-sector transducer with or without center element
+    elif beam_type in [17, 49, 65, 81]:
+        # 3-sector
+        if beam_type == 17:
+            bs_star = bs.isel(beam=0)
+            bs_port = bs.isel(beam=1)
+            bs_fore = bs.isel(beam=2)
+        else:
+            # 3-sector + 1 center element
+            bs_star = (bs.isel(beam=0) + bs.isel(beam=3)) / 2
+            bs_port = (bs.isel(beam=1) + bs.isel(beam=3)) / 2
+            bs_fore = (bs.isel(beam=2) + bs.isel(beam=3)) / 2
+
+        bs_fac1 = bs_fore * np.conj(bs_star)
+        bs_fac2 = bs_fore * np.conj(bs_port)
+
+        fac1 = np.arctan2(np.imag(bs_fac1), np.real(bs_fac1))
+        fac2 = np.arctan2(np.imag(bs_fac2), np.real(bs_fac2))
+
+        theta = (fac1 + fac2) / np.sqrt(3)
+        phi = fac2 - fac1
+
+    # EC150–3C
+    elif beam_type == 97:
+        raise NotImplementedError
+
+    else:
+        raise ValueError("beam_type not recognized!")
+
+    return theta, phi
+
+
+def _get_splitbeam_angles(
+    pc: xr.DataArray,
+    beam_type: int,
+    gamma_alongship,
+    gamma_athwartship,
+) -> tuple[xr.DataArray, xr.DataArray]:
+    """Calculate raw split-beam physical angles before angle-offset correction.
+
+    For 4-sector data this follows CRIMAC ``calcAngles``.
+    Angle offsets are not applied here because TS(f) beam compensation applies
+    frequency-dependent offsets later.
+    """
+    theta, phi = _get_electrical_angles(pc, beam_type)
+
+    theta = np.rad2deg(np.arcsin(theta / gamma_alongship))
+    phi = np.rad2deg(np.arcsin(phi / gamma_athwartship))
+
+    theta.name = "angle_alongship"
+    phi.name = "angle_athwartship"
 
     return theta, phi
