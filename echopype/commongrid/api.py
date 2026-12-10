@@ -71,7 +71,7 @@ def compute_MVBS(
         for more details.
     reindex: bool, default False
         If False, reindex after the blockwise stage. If True, reindex at the blockwise stage.
-        Generally, `reindex=False` results in less memory at the cost of computation speed.
+        Generally, ``reindex=False`` results in less memory at the cost of computation speed.
         Can only be used when method='map-reduce'.
         See flox `documentation <https://flox.readthedocs.io/en/latest/implementation.html>`_
         for more details.
@@ -85,7 +85,7 @@ def compute_MVBS(
     range_var_max: str, default None
         Range variable maximum. Can be true range variable maximum or the maximum depth the
         user wishes to regrid to. If known, users can pass in range variable maximum to
-        ensure that `compute_MVBS` can lazily run without any computation.
+        ensure that ``compute_MVBS`` can lazily run without any computation.
     **flox_kwargs
         Additional keyword arguments to be passed
         to flox reduction function.
@@ -286,7 +286,7 @@ def compute_NASC(
 ) -> xr.Dataset:
     """
     Compute Nautical Areal Scattering Coefficient (NASC) from an Sv dataset.
-    TODO: Add range_var_max and reindex parameters to match `compute_MVBS`.
+    TODO: Add range_var_max and reindex parameters to match ``compute_MVBS``.
 
     Parameters
     ----------
@@ -467,13 +467,13 @@ def resample_to_geometry(
     Returns
     -------
     xr.Dataset
-        A new Dataset where all channels share the same `ping_time`,
-        `range_sample`, and `echo_range` as the target.
-        `ping_time` is assumed identical across all input channels
+        A new Dataset where all channels share the same ``ping_time``,
+        ``range_sample``, and ``echo_range`` as the target.
+        ``ping_time`` is assumed identical across all input channels
         and preserved throughout the resampling process.
         The resulting target geometry, whether specified using
-        `target_channel`` or `target_grid`, can be retrieved with
-        `target_grid = regridded_ds["echo_range"]`.
+        ``target_channel`` or ``target_grid``, can be retrieved with
+        ``target_grid = regridded_ds["echo_range"]``.
     """
 
     if target_variable not in ds_Sv:

@@ -261,7 +261,7 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
     Parameters
     ----------
     echodata : EchoData
-        An `EchoData` object created by using `open_raw` or `open_converted`
+        An ``EchoData`` object created by using ``open_raw`` or ``open_converted``
 
     env_params : dict, optional
         Environmental parameters needed for calibration.
@@ -342,9 +342,9 @@ def compute_Sv(echodata: EchoData, **kwargs) -> xr.Dataset:
     uses band-integrated Sv with the gain computed at the center frequency
     of the transmit signal.
 
-    The returned xr.Dataset will contain the variable `water_level` from the
-    EchoData object provided, if it exists. If `water_level` is not returned,
-    it must be set using `EchoData.update_platform()`.
+    The returned xr.Dataset will contain the variable ``water_level`` from the
+    EchoData object provided, if it exists. If ``water_level`` is not returned,
+    it must be set using ``EchoData.update_platform()``.
     """
     return _compute_cal(cal_type="Sv", echodata=echodata, **kwargs)
 
@@ -360,7 +360,7 @@ def compute_TS(echodata: EchoData, **kwargs):
     Parameters
     ----------
     echodata : EchoData
-        An `EchoData` object created by using `open_raw` or `open_converted`
+        An ``EchoData`` object created by using ``open_raw`` or ``open_converted``
 
     env_params : dict, optional
         Environmental parameters needed for calibration.

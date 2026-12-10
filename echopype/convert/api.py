@@ -382,9 +382,9 @@ def open_raw(
 
     xml_path : str
         path to XML config file used by AZFP (ULS5 only)
-    include_bot : bool, default `False`
+    include_bot : bool, default ``False``
         Include bottom depth file in parsing. Only used by EK60/EK80.
-    include_index : bool, default `False`
+    include_index : bool, default ``False``
         Include index file in parsing. Only used by EK60/EK80.
     convert_params : dict
         parameters (metadata) that may not exist in the raw file
