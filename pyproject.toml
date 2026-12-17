@@ -50,7 +50,7 @@ dependencies = [
     "s3fs>=2024.10.0",
     "scipy>=1.15.0",
     "typing-extensions>=4.13.0",
-    "xarray>=2026.01.0",
+    "xarray>=2026.01.0,!=2026.9.0",
     "zarr>=3",
 ]
 
