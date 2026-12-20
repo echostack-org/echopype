@@ -20,10 +20,10 @@ def compute_range_AZFP(echodata: EchoData, env_params: Dict, cal_type: str) -> x
     env_params : dict
         A dictionary holding environmental parameters needed for computing range
         See echopype.calibrate.env_params.get_env_params_AZFP()
-    cal_type : {"Sv", "TS"}
+    cal_type : {"Sv", "Sp"}
 
         - `"Sv"` for calculating volume backscattering strength
-        - `"TS"` for calculating target strength.
+        - `"Sp"` for calculating point scattering strength (TS in the AZFP MATLAB code).
 
         This parameter needs to be specified for data from the AZFP echosounder
         due to a difference in the range computation given by the manufacturer
@@ -50,8 +50,8 @@ def compute_range_AZFP(echodata: EchoData, env_params: Dict, cal_type: str) -> x
         sound_speed = env_params["sound_speed"]
 
     # Check cal_type
-    if cal_type is None:
-        raise ValueError('cal_type must be "Sv" or "TS"')
+    if cal_type not in ("Sv", "Sp"):
+        raise ValueError('cal_type must be "Sv" or "Sp"')
 
     # Groups to use
     vend = echodata["Vendor_specific"]
@@ -187,14 +187,10 @@ def range_mod_TVG_EK(
         range_meter = range_meter - mod_Ex60()
 
     # If EK80:
-    # - compute range first assuming all channels have Ex80 style hardware
-    # - change range for channels with Ex60 style hardware (GPT)
+    # - use Ex60 style correction for GPT channels
+    # - use Ex80 style correction for other channels
     elif model_family == "Ex80":
-        range_meter = range_meter - mod_Ex80()
-
-        # Change range for all channels with GPT
-        if "GPT" in vend["transceiver_type"]:
-            ch_GPT = vend["transceiver_type"] == "GPT"
-            range_meter.loc[dict(channel=ch_GPT)] = range_meter.sel(channel=ch_GPT) - mod_Ex60()
+        ch_GPT = vend["transceiver_type"] == "GPT"
+        range_meter = range_meter - xr.where(ch_GPT, mod_Ex60(), mod_Ex80())
 
     return range_meter

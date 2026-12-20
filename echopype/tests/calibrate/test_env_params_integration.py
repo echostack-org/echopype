@@ -5,6 +5,7 @@ import xarray as xr
 from xarray.testing import assert_identical
 
 import echopype as ep
+from echopype.calibrate._preparation import prepare_ek80
 
 pytestmark = pytest.mark.integration
 
@@ -102,8 +103,8 @@ def test_env_params_intake_EK80_no_input(ek80_cal_path):
     assert ds_Sv["sound_speed"].values == ed["Environment"]["sound_speed_indicative"].values
 
     # Manually compute absorption
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
-        echodata=ed, waveform_mode="BB", encode_mode="complex", cal_params=None, env_params=None
+    cal_obj = prepare_ek80(
+        echodata=ed, waveform_mode="FM", encode_mode="complex", cal_params=None, env_params=None
     )
     absorption_ref = ep.utils.uwa.calc_absorption(
         frequency=cal_obj.freq_center,
@@ -134,7 +135,7 @@ def test_env_params_intake_EK80_with_input_scalar(ek80_cal_path):
     ds_Sv = ep.calibrate.compute_Sv(ed, waveform_mode="CW", encode_mode="complex", env_params=env_ext)  # noqa: E501
 
     # Manually compute absorption
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed, waveform_mode="CW", encode_mode="complex", cal_params=None, env_params=env_ext
     )
     sound_speed_ref = ep.utils.uwa.calc_sound_speed(
