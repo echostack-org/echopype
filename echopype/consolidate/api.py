@@ -82,37 +82,37 @@ def add_depth(
     ----------
     ds : xr.Dataset or str or pathlib.Path
         Source Sv dataset to which a depth variable will be added.
-    echodata : Optional[EchoData, str, pathlib.Path], default `None`
-        `EchoData` object from which the `Sv` dataset originated.
+    echodata : Optional[EchoData, str, pathlib.Path], default ``None``
+        ``EchoData`` object from which the ``Sv`` dataset originated.
     depth_offset : Optional[Union[Number, xr.DataArray]], default None
         Offset along the vertical (depth) dimension to account for actual transducer
-        position in water, since `echo_range` is counted from transducer surface.
+        position in water, since ``echo_range`` is counted from transducer surface.
         If provided as an xr.DataArray, it must have a single dimension corresponding to time.
         The data array should represent the depth offset in meters at each time step.
     tilt : Optional[Union[Number, xr.DataArray]], default None.
         Transducer tilt angle [degree]. 0 corresponds to a transducer pointing vertically.
         If provided as an xr.DataArray, it must have a single dimension corresponding to time.
         The data array should represent the tilt angle in degrees at each time step.
-    downward : bool, default `True`
+    downward : bool, default ``True``
         The transducers point downward.
-    use_platform_vertical_offsets: bool, default `False`
+    use_platform_vertical_offsets: bool, default ``False``
         If True, use Echodata Platform group vertical offset values to compute transducer depth.
         Currently only implemented for EK60/EK80 sonar models.
-        If `depth_offset` is specified, Platform vertical offset values will not be used.
-    use_platform_angles: bool, `False`
-        If True, use Echodata Platform group angle values to compute `echo_range` scaling values.
+        If ``depth_offset`` is specified, Platform vertical offset values will not be used.
+    use_platform_angles: bool, ``False``
+        If True, use Echodata Platform group angle values to compute ``echo_range`` scaling values.
         Currently only implemented for EK60/EK80 sonar models.
-        If `tilt` is specified, Platform group angle values will not be used.
-        In the current implementation cannot be used in tandem with `use_beam_angles`.
-    use_beam_angles: bool `False`
-        If True, use Echodata Beam group angle values to compute `echo_range` scaling values.
+        If ``tilt`` is specified, Platform group angle values will not be used.
+        In the current implementation cannot be used in tandem with ``use_beam_angles``.
+    use_beam_angles: bool ``False``
+        If True, use Echodata Beam group angle values to compute ``echo_range`` scaling values.
         Currently only implemented for EK60/EK80 sonar models.
-        If `tilt` is specified, Beam group angle values will not be used.
-        In the current implementation cannot be used in tandem with `use_platform_angles`.
+        If ``tilt`` is specified, Beam group angle values will not be used.
+        In the current implementation cannot be used in tandem with ``use_platform_angles``.
 
     Returns
     -------
-    The input dataset with a `depth` variable (in meters) added.
+    The input dataset with a ``depth`` variable (in meters) added.
     """
     # Open Sv dataset
     ds = open_source(ds, "dataset", {})
@@ -254,7 +254,7 @@ def add_location(
 
     This function interpolates the location from the Platform group in the original data file
     based on the time when the latitude/longitude data are recorded and the time the acoustic
-    data are recorded (`ping_time`).
+    data are recorded (``ping_time``).
 
     Parameters
     ----------
@@ -266,9 +266,9 @@ def add_location(
         object holding the raw data
     datagram_type : Optional[str], default None
         Datagram type to use for latitude and longitude.
-        If `None` (default), latitude and longitude derived
+        If ``None`` (default), latitude and longitude derived
         from NMEA datagrams will be used.
-        Can be `"MRU1"` or `"IDX"`.
+        Can be ``"MRU1"`` or ``"IDX"``.
         Can only be used for data for EK sonar models.
     nmea_sentence : Optional[str], default None
         NMEA sentence to select a subset of location data.
