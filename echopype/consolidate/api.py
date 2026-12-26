@@ -95,7 +95,7 @@ def add_depth(
         The data array should represent the tilt angle in degrees at each time step.
     downward : bool, default ``True``
         The transducers point downward.
-    use_platform_vertical_offsets: bool, default ``False``
+    use_platform_vertical_offsets : bool, default ``False``
         If True, use Echodata Platform group vertical offset values to compute transducer depth.
         Currently only implemented for EK60/EK80 sonar models.
         If ``depth_offset`` is specified, Platform vertical offset values will not be used.
