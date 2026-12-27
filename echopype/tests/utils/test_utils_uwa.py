@@ -15,11 +15,11 @@ pytestmark = pytest.mark.unit
         (18e3, 27, 35, 10, 8, 2.11e-5, 2.3e-4),
         (18e3, 27, 35, 100, 8, 3e-5, 2.2e-4),
         (38e3, 27, 35, 10, 8, 1.8e-4, 8.5e-4),
-        (38e3, 10, 35, 10, 8, 2.1e-4, 2.4e-3),
-        (120e3, 27, 35, 10, 8, 3e-5, 7.4e-3),
-        (200e3, 27, 35, 10, 8, 3.1e-3, 0.02),
-        (455e3, 20, 35, 10, 8, 7.4e-3, 2.1e-2),
-        (1e6, 10, 35, 10, 8, 2.49e-2, 1.4e-2),
+        (38e3, 10, 35, 10, 8, 2.2e-4, 2.4e-3),
+        (120e3, 27, 35, 10, 8, 5.3e-5, 7.4e-3),
+        (200e3, 27, 35, 10, 8, 3.2e-3, 0.02),
+        (455e3, 20, 35, 10, 8, 7.8e-3, 2.2e-2),
+        (1e6, 10, 35, 10, 8, 2.8e-2, 1.7e-2),
     ],
 )
 def test_absorption(frequency, temperature, salinity, pressure, pH, tolerance, tolerance_AZFP):
@@ -41,6 +41,30 @@ def test_absorption(frequency, temperature, salinity, pressure, pH, tolerance, t
             [abs_dB_m["AM"] - abs_dB_m["AZFP"], abs_dB_m["FG"] - abs_dB_m["AZFP"]]
         ) < tolerance_AZFP
     )
+
+
+@pytest.mark.parametrize(
+    "frequency, pressure",
+    [
+        (38e3, 1000),
+        (120e3, 1000),
+        (200e3, 1000),
+        (200e3, 3000),
+    ],
+)
+def test_absorption_AM_FG_at_depth(frequency, pressure):
+    abs_dB_km = {
+        fm: 1000 * calc_absorption(
+            frequency=frequency,
+            temperature=4,
+            salinity=35,
+            pressure=pressure,
+            pH=8,
+            formula_source=fm,
+        )
+        for fm in ["AM", "FG"]
+    }
+    assert abs_dB_km["AM"] == pytest.approx(abs_dB_km["FG"], rel=0.03)
 
 
 # These tests are just to make sure the code runs

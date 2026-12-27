@@ -153,7 +153,7 @@ def calc_absorption(
             / ((f2**2) + (freq**2))
             * np.exp(-D / 6)
         )
-        a3 = 0.00049 * freq**2 * np.exp(-(temperature / 27 + D))
+        a3 = 0.00049 * freq**2 * np.exp(-(temperature / 27 + D / 17))
         sea_abs = (a1 + a2 + a3) / 1000  # convert to db/m from db/km
 
     elif formula_source == "AZFP":
