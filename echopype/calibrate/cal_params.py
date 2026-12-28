@@ -184,7 +184,7 @@ def _get_interp_da(
     alternative : xr.DataArray or int or float
         Alternative for when freq-dep values do not exist
     BB_factor : float
-        scaling factor due to BB transmit signal with different center frequency
+        scaling factor due to FM transmit signal with different center frequency
         with respect to nominal channel frequency;
         only applies when ``alternative`` from the Sonar/Beam_groupX group is used
         for params ``angle_sensitivity_alongship/athwartship`` and
@@ -256,6 +256,26 @@ def _get_interp_da(
         )
     else:
         return xr.DataArray(param, dims=["channel"], coords={"channel": freq_center["channel"]})
+
+
+def _scale_equivalent_beam_angle(beam_angle_db, reference_frequency, frequency):
+    """Scale the equivalent beam angle in dB from the reference frequency."""
+    return beam_angle_db + 20 * np.log10(reference_frequency / frequency)
+
+
+def _interp_spectral_param(vend, channel, frequency, param):
+    """Interpolate vendor calibration, ignoring padding from other channels.
+
+    Unlike _get_interp_da, this uses endpoint values outside the calibrated
+    frequency interval, matching the CRIMAC spectral reference.
+    """
+    cal_frequency = vend["cal_frequency"].values
+    values = vend[param].sel(cal_channel_id=channel).values
+    valid = np.isfinite(cal_frequency) & np.isfinite(values)
+    if not valid.any():
+        raise ValueError(f"No calibrated {param} for {channel}.")
+    order = np.argsort(cal_frequency[valid])
+    return np.interp(frequency, cal_frequency[valid][order], values[valid][order])
 
 
 def get_vend_cal_params_power(beam: xr.Dataset, vend: xr.Dataset, param: str) -> xr.DataArray:
@@ -368,7 +388,7 @@ def get_cal_params_AZFP(beam: xr.DataArray, vend: xr.DataArray, user_dict: dict)
 
 
 def get_cal_params_EK(
-    waveform_mode: Literal["CW", "BB"],
+    waveform_mode: Literal["CW", "FM"],
     freq_center: xr.DataArray,
     beam: xr.Dataset,
     vend: xr.Dataset,
@@ -382,9 +402,9 @@ def get_cal_params_EK(
     Parameters
     ----------
     waveform_mode : str
-        Transmit waveform mode, either "CW" or "BB"
+        Transmit waveform mode, either "CW" or "FM"
     freq_center : xr.DataArray
-        Center frequency (BB mode) or nominal frequency (CW mode)
+        Center frequency (FM mode) or nominal frequency (CW mode)
     beam : xr.Dataset
         A subset of Sonar/Beam_groupX that contains only the channels to be calibrated
     vend : xr.Dataset
@@ -399,8 +419,8 @@ def get_cal_params_EK(
     """
     if not isinstance(waveform_mode, str):
         raise TypeError("waveform_mode is not type string")
-    elif waveform_mode not in ["CW", "BB"]:
-        raise ValueError("waveform_mode must be 'CW' or 'BB'")
+    elif waveform_mode not in ["CW", "FM"]:
+        raise ValueError("waveform_mode must be 'CW' or 'FM'")
 
     # Private function to get fs
     def _get_fs():
@@ -429,8 +449,8 @@ def get_cal_params_EK(
         "beamwidth_athwartship": "beamwidth_twoway_athwartship",
         "equivalent_beam_angle": "equivalent_beam_angle",
     }
-    if waveform_mode == "BB":
-        # for BB data equivalent_beam_angle needs to be scaled wrt freq_center
+    if waveform_mode == "FM":
+        # for FM data equivalent_beam_angle needs to be scaled wrt freq_center
         PARAM_BEAM_NAME_MAP.pop("equivalent_beam_angle")
 
     # Use sanitized user dict as blueprint
@@ -450,7 +470,7 @@ def get_cal_params_EK(
     # Only fill in params that are None
     for p, v in out_dict.items():
         if v is None:
-            # Those without CW or BB complications
+            # Those without CW or FM complications
             if p == "sa_correction":  # pull from data file
                 out_dict[p] = get_vend_cal_params_power(beam=beam, vend=vend, param=p)
             elif p == "impedance_transceiver":  # from data file or default dict
@@ -476,7 +496,7 @@ def get_cal_params_EK(
                     else:
                         raise ValueError(f"{p} not in the defined set of calibration parameters.")
 
-                # BB mode: params require interpolation
+                # FM mode: params require interpolation
                 else:
                     # interpolate for center frequency or use CW values
                     if p in PARAM_BEAM_NAME_MAP.keys():
@@ -503,8 +523,8 @@ def get_cal_params_EK(
                         )
                     elif p == "equivalent_beam_angle":
                         # scaled according to frequency ratio
-                        out_dict[p] = beam[p] + 20 * np.log10(
-                            beam["frequency_nominal"] / freq_center
+                        out_dict[p] = _scale_equivalent_beam_angle(
+                            beam[p], beam["frequency_nominal"], freq_center
                         )
                     elif p == "gain_correction":
                         # interpolate or pull from narrowband table

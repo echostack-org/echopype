@@ -11,7 +11,7 @@ from zarr.errors import GroupNotFoundError
 import echopype
 from echopype.echodata import EchoData
 from echopype import open_raw, open_converted
-from echopype.calibrate.calibrate_ek import CalibrateEK60, CalibrateEK80
+from echopype.calibrate._preparation import prepare_ek60, prepare_ek80
 
 import dask
 import pytest
@@ -126,7 +126,7 @@ def ek60_converted_zarr(request, test_path):
             ("AZFP", "ooi", "17032923.01A"),
             "AZFP",
             ("AZFP", "ooi", "17032922.XML"),
-            "TS",
+            "Sp",
             None,
             None,
         ),
@@ -440,13 +440,13 @@ def test_nan_range_entries(range_check_files):
     sonar_model, ek_file = range_check_files
     echodata = echopype.open_raw(ek_file, sonar_model=sonar_model)
     if sonar_model == "EK80":
-        ds_Sv = echopype.calibrate.compute_Sv(echodata, waveform_mode="BB", encode_mode="complex")
-        cal_obj = CalibrateEK80(
+        ds_Sv = echopype.calibrate.compute_Sv(echodata, waveform_mode="FM", encode_mode="complex")
+        cal_obj = prepare_ek80(
             echodata,
             env_params=None,
             cal_params=None,
             ecs_file=None,
-            waveform_mode="BB",
+            waveform_mode="FM",
             encode_mode="complex",
         )
         range_output = cal_obj.range_meter
@@ -457,7 +457,7 @@ def test_nan_range_entries(range_check_files):
     else:
         # EK60 file does not need dropping "beam" dimension
         ds_Sv = echopype.calibrate.compute_Sv(echodata)
-        cal_obj = CalibrateEK60(echodata, env_params={}, cal_params=None, ecs_file=None)
+        cal_obj = prepare_ek60(echodata, env_params={}, cal_params=None, ecs_file=None)
         range_output = cal_obj.range_meter
         nan_locs_backscatter_r = ~echodata["Sonar/Beam_group1"].backscatter_r.isnull()
 

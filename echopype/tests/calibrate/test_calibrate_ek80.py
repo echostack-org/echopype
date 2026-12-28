@@ -7,6 +7,14 @@ import pickle
 import xarray as xr
 
 import echopype as ep
+from echopype.calibrate._preparation import prepare_ek80
+from echopype.calibrate._processing import _get_power_from_complex
+from echopype.instruments.simrad.transmit_signal import get_filter_coeff, get_transmit_signal
+from echopype.signal_processing.pulse_compression import (
+    compress_pulse,
+    get_norm_fac,
+    get_tau_effective,
+)
 
 
 @pytest.fixture
@@ -38,9 +46,9 @@ def test_ek80_transmit_chirp(ek80_cal_path, ek80_ext_path):
     ed = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
     # Calibration object detail
-    waveform_mode = "BB"
+    waveform_mode = "FM"
     encode_mode = "complex"
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed,
         waveform_mode=waveform_mode,
         encode_mode=encode_mode,
@@ -48,13 +56,13 @@ def test_ek80_transmit_chirp(ek80_cal_path, ek80_ext_path):
         cal_params=None,
     )
     fs = cal_obj.cal_params["receiver_sampling_frequency"]
-    filter_coeff = ep.calibrate.ek80_complex.get_filter_coeff(
+    filter_coeff = get_filter_coeff(
         ed["Vendor_specific"].sel(channel=ed["Sonar/Beam_group1"]["channel"])
     )
-    tx, tx_time = ep.calibrate.ek80_complex.get_transmit_signal(
+    tx, tx_time = get_transmit_signal(
         ed["Sonar/Beam_group1"].sel(channel=ed["Sonar/Beam_group1"]["channel"]), filter_coeff, waveform_mode, fs, drop_last_hanning_zero=True,  # noqa: E501
     )
-    tau_effective = ep.calibrate.ek80_complex.get_tau_effective(
+    tau_effective = get_tau_effective(
         ytx_dict=tx,
         fs_deci_dict={k: 1 / np.diff(v[:2]) for (k, v) in tx_time.items()},  # decimated fs
         waveform_mode=cal_obj.waveform_mode,
@@ -99,10 +107,10 @@ def test_ek80_BB_params(ek80_cal_path, ek80_ext_path):
     ed = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
     # Calibration object detail
-    waveform_mode = "BB"
+    waveform_mode = "FM"
     encode_mode = "complex"
 
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed,
         waveform_mode=waveform_mode,
         encode_mode=encode_mode,
@@ -112,7 +120,7 @@ def test_ek80_BB_params(ek80_cal_path, ek80_ext_path):
 
     z_er = cal_obj.cal_params["impedance_transceiver"]
     z_et = cal_obj.cal_params["impedance_transducer"]
-    # B_theta_phi_m = cal_obj._get_B_theta_phi_m()
+    # B_theta_phi_m = _get_B_theta_phi_m(cal_obj)
     params_BB_map = {
         # param name mapping: echopype (ep) : pyecholab (pyel)
         "angle_offset_alongship": "angle_offset_alongship",
@@ -167,9 +175,9 @@ def test_ek80_BB_range(ek80_cal_path, ek80_ext_path):
     ed = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
     # Calibration object
-    waveform_mode = "BB"
+    waveform_mode = "FM"
     encode_mode = "complex"
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed,
         waveform_mode=waveform_mode,
         encode_mode=encode_mode,
@@ -230,9 +238,9 @@ def test_ek80_BB_power_from_complex(
         ed = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
     # Calibration object
-    waveform_mode = "BB"
+    waveform_mode = "FM"
     encode_mode = "complex"
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    cal_obj = prepare_ek80(
         echodata=ed,
         waveform_mode=waveform_mode,
         encode_mode=encode_mode,
@@ -246,13 +254,13 @@ def test_ek80_BB_power_from_complex(
     z_er = cal_obj.cal_params["impedance_transceiver"]
     z_et = cal_obj.cal_params["impedance_transducer"]
     fs = cal_obj.cal_params["receiver_sampling_frequency"]
-    filter_coeff = ep.calibrate.ek80_complex.get_filter_coeff(
+    filter_coeff = get_filter_coeff(
         ed["Vendor_specific"].sel(channel=beam["channel"])
     )
-    tx, _ = ep.calibrate.ek80_complex.get_transmit_signal(beam, filter_coeff, waveform_mode, fs, drop_last_hanning_zero=True)  # noqa: E501
+    tx, _ = get_transmit_signal(beam, filter_coeff, waveform_mode, fs, drop_last_hanning_zero=True)  # noqa: E501
 
     # Get power from complex samples
-    prx = cal_obj._get_power_from_complex(beam=beam, chirp=tx, z_et=z_et, z_er=z_er).compute()
+    prx = _get_power_from_complex(cal_obj, beam=beam, chirp=tx, z_et=z_et, z_er=z_er).compute()
 
     ch_sel = "WBT 714590-15 ES70-7C"
 
@@ -315,7 +323,7 @@ def test_ek80_BB_power_compute_Sv(
         ed = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
     # Calibration object
-    waveform_mode = "BB"
+    waveform_mode = "FM"
     encode_mode = "complex"
 
     ch_sel = "WBT 714590-15 ES70-7C"
@@ -359,33 +367,33 @@ def test_ek80_BB_power_echoview(ek80_path):
 
     echodata = ep.open_raw(ek80_raw_path, sonar_model="EK80")
 
-    # Create a CalibrateEK80 object to perform pulse compression
-    cal_obj = ep.calibrate.calibrate_ek.CalibrateEK80(
+    # Prepare EK80 calibration state to perform pulse compression
+    cal_obj = prepare_ek80(
         echodata,
         env_params=None,
         cal_params=None,
-        waveform_mode="BB",
+        waveform_mode="FM",
         encode_mode="complex",
         drop_last_hanning_zero=True,
     )
     beam = echodata["Sonar/Beam_group1"]
 
-    coeff = ep.calibrate.ek80_complex.get_filter_coeff(
+    coeff = get_filter_coeff(
         echodata["Vendor_specific"].sel(channel=beam["channel"])
     )
-    chirp, _ = ep.calibrate.ek80_complex.get_transmit_signal(
+    chirp, _ = get_transmit_signal(
         beam,
         coeff,
-        "BB",
+        "FM",
         cal_obj.cal_params["receiver_sampling_frequency"],
         drop_last_hanning_zero=True,
     )
 
-    pc = ep.calibrate.ek80_complex.compress_pulse(
+    pc = compress_pulse(
         backscatter=beam["backscatter_r"] + 1j * beam["backscatter_i"],
         chirp=chirp,
     ).compute()
-    pc = pc / ep.calibrate.ek80_complex.get_norm_fac(chirp)  # normalization for each channel
+    pc = pc / get_norm_fac(chirp)  # normalization for each channel
     pc_mean = pc.sel(channel="WBT 549762-15 ES70-7C").mean(dim="beam").dropna("range_sample")
 
     # Read EchoView pc raw power output
@@ -538,11 +546,11 @@ def test_ek80_waveform_encode_descr_error(ek80_multiplex_path):
     ("sonar_model", "compute_type", "waveform_mode", "encode_mode"),
     [
         ("EK80", "Sv", "CW", "complex"),
-        ("EK80", "TS", "CW", "complex"),
+        ("EK80", "Sp", "CW", "complex"),
         ("EK80", "Sv", "CW", "power"),
-        ("EK80", "TS", "CW", "power"),
+        ("EK80", "Sp", "CW", "power"),
         ("EK60", "Sv", None, None),
-        ("EK60", "TS", None, None)
+        ("EK60", "Sp", None, None)
     ],
 )
 def test_assume_single_filter_time(sonar_model, compute_type, waveform_mode, encode_mode, ek80_path):  # noqa: E501
@@ -584,7 +592,7 @@ def test_assume_single_filter_time(sonar_model, compute_type, waveform_mode, enc
                 ed, waveform_mode=waveform_mode, encode_mode=encode_mode, assume_single_filter_time=True,  # noqa: E501
             )
         else:
-            ep.calibrate.compute_TS(
+            ep.calibrate.compute_Sp(
                 ed, waveform_mode=waveform_mode, encode_mode=encode_mode, assume_single_filter_time=True,  # noqa: E501
             )
     else:
@@ -598,7 +606,7 @@ def test_assume_single_filter_time(sonar_model, compute_type, waveform_mode, enc
                     ed, waveform_mode=waveform_mode, encode_mode=encode_mode, assume_single_filter_time=True,  # noqa: E501
                 )
             else:
-                ep.calibrate.compute_TS(
+                ep.calibrate.compute_Sp(
                     ed, waveform_mode=waveform_mode, encode_mode=encode_mode, assume_single_filter_time=True,  # noqa: E501
                 )
 
@@ -607,7 +615,7 @@ def test_assume_single_filter_time(sonar_model, compute_type, waveform_mode, enc
     ("compute_type"),
     [
         ("Sv"),
-        ("TS")
+        ("Sp")
     ],
 )
 def test_multiple_filter_times_calibration(compute_type, ek80_path):
@@ -648,13 +656,13 @@ def test_multiple_filter_times_calibration(compute_type, ek80_path):
             assume_single_filter_time=True
         )
     else:
-        ds_cal = ep.calibrate.compute_TS(
+        ds_cal = ep.calibrate.compute_Sp(
             ed, waveform_mode="CW", encode_mode="complex"
         )
-        ds_cal_copy = ep.calibrate.compute_TS(
+        ds_cal_copy = ep.calibrate.compute_Sp(
             ed_venc_mod, waveform_mode="CW", encode_mode="complex"
         )
-        ds_cal_assume_single_filter_time = ep.calibrate.compute_TS(
+        ds_cal_assume_single_filter_time = ep.calibrate.compute_Sp(
             ed, waveform_mode="CW",
             encode_mode="complex",
             assume_single_filter_time=True

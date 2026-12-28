@@ -277,7 +277,7 @@ bi500_test_data.zip:
 ek80_cw_single_targets.zip:
   documented_checksum: sha256:ace7ec3f7203c5623afdde2c9f3d20a1d056171e9a049b634a1def6c8fd46a05
   instrument: EK80
-  description: 38 kHz CW split-beam data containing three-spined sticklebacks and herring.
+  description: 38 kHz CW split-beam data and Echoview reference outputs for single-target detection.
   source: null
   contributor: Jonas Hentati-Sundberg
   references:
@@ -302,12 +302,11 @@ ts_spectrum_test_data.zip:
   contributor: null
   references:
   - Andersen, L. N., et al. (2024). Quantitative processing of broadband data as implemented in a scientific split-beam echosounder.
-    Methods in Ecology and Evolution, 15(2), 317–328. https://doi.org/10.1111/2041-210X.14261
+    Methods in Ecology and Evolution, 15(2), 317-328. https://doi.org/10.1111/2041-210X.14261
   notes: >-
-    Five pings from channel WBT 747022-15 ES120-7CD_ES, retained as original RAW datagrams
-    with preceding non-acoustic metadata. The CRIMAC reference ping (original
-    zero-based index 509) is at index 2 in the subset. Complex receive samples
-    at the reference ping were verified against the NPZ reference.
+    Five pings from channel WBT 747022-15 ES120-7CD_ES, retained as original RAW files.
+    The CRIMAC reference ping (original zero based index 509) is at index 2 in the subset.
+    Complex receive samples at the reference ping were verified against the NPZ reference.
   files:
   - IMR-D20211215-T143432-TSf.raw
   - crimac_tsf_reference_outputs.npz
@@ -320,14 +319,11 @@ sv_spectrum_test_data.zip:
   contributor: null
   references:
   - Andersen, L. N., et al. (2024). Quantitative processing of broadband data as implemented in a scientific split-beam echosounder.
-    Methods in Ecology and Evolution, 15(2), 317–328. https://doi.org/10.1111/2041-210X.14261
+    Methods in Ecology and Evolution, 15(2), 317-328. https://doi.org/10.1111/2041-210X.14261
   notes: >-
-    Five pings from channel WBT 723844-15 ES120-7C_ES, retained as original RAW datagrams
-    with preceding non-acoustic metadata. The CRIMAC reference ping (original
-    zero-based index 513) is at index 2 in the subset. Complex receive samples
-    at the reference ping were verified against the NPZ reference.
-    The intermediate matrices Y_pc_v_m_n and Y_tilde_pc_v_m_n were omitted
-    from the NPZ to reduce the dataset size.
+    Five pings from channel WBT 723844-15 ES120-7C_ES, retained as original RAW files.
+    The CRIMAC reference ping (original zero based index 513) is at index 2 in the subset.
+    Complex receive samples at the reference ping were verified against the NPZ reference.
   files:
   - IMR-D20210507-T074652-Svf.raw
   - crimac_svf_reference_outputs.npz
@@ -340,12 +336,11 @@ ek80_fm_single_targets.zip:
   contributor: Jonas Hentati-Sundberg
   references: []
   notes: >-
-    First 150 pings of channel EKA 266980-07 ES200-7CDK-Split, retained as
-    original RAW datagrams with preceding non-acoustic metadata. Echoview
-    scalar targets and spectral exports are restricted to the retained ping
-    time interval. Includes the ECS calibration file and regression settings.
-    The 69-sample rectangular spectral extraction window and NFFT of 250
-    are comparison settings, not confirmed Echoview configuration parameters.
+    First 150 pings of channel EKA 266980-07 ES200-7CDK-Split, retained as original RAW files.
+    Echoview scalar targets and spectral exports are restricted to the retained ping time interval.
+    Includes the ECS calibration file and regression settings.
+    The regression settings include the single-target detection parameters, a 69 sample
+    rectangular spectral extraction window and an NFFT of 250 samples.
   files:
   - SLUAquaSailor2025-Phase0-D20250630-T131111-0.raw
   - single_targets.target.csv

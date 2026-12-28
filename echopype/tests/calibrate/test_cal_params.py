@@ -662,7 +662,7 @@ def test_get_cal_params_EK80_BB(
     )
 
     cal_dict = get_cal_params_EK(
-        waveform_mode="BB", freq_center=freq_center, beam=beam_EK, vend=vend_EK, user_dict=user_dict
+        waveform_mode="FM", freq_center=freq_center, beam=beam_EK, vend=vend_EK, user_dict=user_dict
     )
     for p_name, p_val in cal_dict.items():
         print(p_name)

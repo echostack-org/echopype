@@ -2,7 +2,10 @@
 Tests functions contained within echodata/simrad.py
 """
 import pytest
-from echopype.echodata.simrad import retrieve_correct_beam_group, check_input_args_combination  # noqa: F401
+from echopype.echodata.simrad import (
+    check_input_args_combination,
+    normalize_waveform_mode,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -18,31 +21,31 @@ pytestmark = pytest.mark.unit
                      marks=pytest.mark.xfail(strict=True,
                                              reason='This test should fail since CB is not an '
                                                     'acceptable choice for waveform_mode.')),
-        pytest.param("BB", "power", None,
+        pytest.param("FM", "power", None,
                      marks=pytest.mark.xfail(strict=True,
-                                             reason='This test should fail since BB and power is '
+                                             reason='This test should fail since FM and power is '
                                                     'not an acceptable combination.')),
-        pytest.param("BB", "power", True,
+        pytest.param("FM", "power", True,
                      marks=pytest.mark.xfail(strict=True,
-                                             reason='This test should fail since BB and complex '
+                                             reason='This test should fail since FM and complex '
                                                     'must be used if pulse_compression is True.')),
         pytest.param("CW", "complex", True,
                      marks=pytest.mark.xfail(strict=True,
-                                             reason='This test should fail since BB and complex '
+                                             reason='This test should fail since FM and complex '
                                                     'must be used if pulse_compression is True.')),
         pytest.param("CW", "power", True,
                      marks=pytest.mark.xfail(strict=True,
-                                             reason='This test should fail since BB and complex '
+                                             reason='This test should fail since FM and complex '
                                                     'must be used if pulse_compression is True.')),
         ("CW", "complex", False),
         ("CW", "power", False),
-        ("BB", "complex", False),
-        ("BB", "complex", True),
+        ("FM", "complex", False),
+        ("FM", "complex", True),
 
     ],
-    ids=["incorrect_encode_mode", "incorrect_waveform_mode", "BB_power_combo",
-         "BB_power_pc_True", "CW_complex_pc_True", "CW_power_pc_True", "CW_complex_pc_False",
-         "CW_power_pc_False", "BB_complex_pc_False", "BB_complex_pc_True"]
+    ids=["incorrect_encode_mode", "incorrect_waveform_mode", "FM_power_combo",
+         "FM_power_pc_True", "CW_complex_pc_True", "CW_power_pc_True", "CW_complex_pc_False",
+         "CW_power_pc_False", "FM_complex_pc_False", "FM_complex_pc_True"]
 )
 def test_check_input_args_combination(waveform_mode: str, encode_mode: str,
                                       pulse_compression: bool):
@@ -68,3 +71,11 @@ def test_retrieve_correct_beam_group():
     # TODO: create this test once we are happy with the form of retrieve_correct_beam_group
 
     pytest.skip("We need to add tests for retrieve_correct_beam_group!")
+
+
+def test_normalize_waveform_mode():
+    with pytest.deprecated_call(match="'BB' is deprecated"):
+        assert normalize_waveform_mode("BB") == "FM"
+    assert normalize_waveform_mode("FM") == "FM"
+    assert normalize_waveform_mode("CW") == "CW"
+    assert normalize_waveform_mode(None) is None
