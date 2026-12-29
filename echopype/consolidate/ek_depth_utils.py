@@ -32,7 +32,7 @@ def ek_use_platform_vertical_offsets(
     ping_time_da: xr.DataArray,
 ) -> xr.DataArray:
     """
-    Use `water_level`, `vertical_offset` and `transducer_offset_z` from the EK Platform group
+    Use ``water_level``, ``vertical_offset`` and ``transducer_offset_z`` from the EK Platform group
     to compute transducer depth.
     """
     # Check and log NaNs if they exist in the Platform group variables
@@ -53,7 +53,7 @@ def ek_use_platform_vertical_offsets(
 
 def ek_use_platform_angles(platform_ds: xr.Dataset, ping_time_da: xr.DataArray) -> xr.DataArray:
     """
-    Use `pitch` and `roll` from the EK Platform group to compute echo range rotational values.
+    Use ``pitch`` and ``roll`` from the EK Platform group to compute echo range rotational values.
     """
     # Check and log NaNs if they exist in the Platform group variables
     _check_and_log_nans(platform_ds, "Platform", ["pitch", "roll"])
